@@ -55,6 +55,28 @@ module Catalyst
           assert_finding(rule, code)
         end
 
+        it "ignores a same-named local filled in another method" do
+          code = <<-CR
+            def fills
+              values = [] of Int32
+              2.times { values << 1 }
+            end
+
+            def unrelated
+              values = Array(Int32).new
+            end
+            CR
+          assert_no_finding(rule, code)
+        end
+
+        it "still flags a top-level collection filled in a loop" do
+          code = <<-CR
+            values = Array(Int32).new
+            2.times { values << 1 }
+            CR
+          assert_finding(rule, code)
+        end
+
         it "ignores an array created empty but filled outside a loop" do
           code = <<-CR
             def once
