@@ -108,7 +108,7 @@ from correct code by looking at the source:
 
 | Rule | Why it is off | Turn it on with |
 |------|---------------|-----------------|
-| CAT-014 | Whether a file is read whole or streamed depends on its size, which is not in the code. On 3166 third-party files all 49 findings were `File.read` on a config, a test fixture, or a method returning `String`. | `--rules CAT-014` |
+| CAT-014 | Whether a file is read whole or streamed depends on its size, which is not in the code. On 3166 third-party files all 49 findings were `File.read` on a config, a test fixture, or a method returning `String`. `IO#gets_to_end`/`getb_to_end` is reported only inside loops. | `--rules CAT-014` |
 | CAT-015 | Struct versus class is a memory decision that depends on the data's lifetime, which the syntax does not show. | `--rules CAT-015` |
 | CAT-017 | Whether local time is wrong depends on how and where the program runs. | `--rules CAT-017` |
 | CAT-038 | A capacity hint only pays off when the final size is known, and that is a runtime fact. | `--rules CAT-038` |
