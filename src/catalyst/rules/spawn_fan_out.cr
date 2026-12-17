@@ -46,6 +46,7 @@ module Catalyst
       def initialize
         @ints = {} of String => Int32
         @sem_caps = {} of String => Int32?
+        @sem_has_cap = Set(String).new
         @sem_prefilled = Set(String).new
         @times_stack = [] of {String, Int32?}
         @spawn_depth = 0
@@ -55,6 +56,7 @@ module Catalyst
       def setup(file_path : String, source : String) : Nil
         @ints.clear
         @sem_caps.clear
+        @sem_has_cap.clear
         @sem_prefilled.clear
         @times_stack.clear
         @spawn_depth = 0
@@ -112,46 +114,61 @@ module Catalyst
       # # `sem = Channel(Nil).new(cap)` — record capacity (maybe unknown).
       private def track_semaphore_new(node : Crystal::ASTNode) : Nil
         return unless node.is_a?(Crystal::Assign)
-        target, value = node.target, node.value
-        return unless target.is_a?(Crystal::Var)
-        call = value
-        return unless call.is_a?(Crystal::Call)
-        return unless call.name == "new"
-        generic = call.obj
-        return unless generic.is_a?(Crystal::Generic)
-        gname = generic.name
-        return unless gname.is_a?(Crystal::Path) && gname.names == ["Channel"]
-        return unless generic.type_vars.size == 1
-        tvar = generic.type_vars.first
-        return unless tvar.is_a?(Crystal::Path) && tvar.names == ["Nil"]
+        name = assign_name(node.target)
+        return unless name
+        call = node.value
+        return unless call.is_a?(Crystal::Call) && call.name == "new"
+        return unless nil_channel_call?(call)
         cap = call.args.first?
-        @sem_caps[target.name] = cap ? fold_int(cap) : nil
+        @sem_caps[name] = cap ? fold_int(cap) : nil
+        @sem_has_cap << name if cap
+      end
+
+      private def nil_channel_call?(call : Crystal::Call) : Bool
+        generic = call.obj
+        return false unless generic.is_a?(Crystal::Generic)
+        gname = generic.name
+        return false unless gname.is_a?(Crystal::Path) && gname.names == ["Channel"]
+        return false unless generic.type_vars.size == 1
+        tvar = generic.type_vars.first
+        tvar.is_a?(Crystal::Path) && tvar.names == ["Nil"]
       end
 
       # # `CAP.times { sem.send(nil) }` — nil-token prefill proves the
-      # # channel is a counting semaphore rather than a task queue.
+      # # channel is a sized counting semaphore rather than a task queue or
+      # # a completion channel (`done = Channel(Nil).new`).
       private def track_prefill(node : Crystal::ASTNode) : Nil
         return unless node.is_a?(Crystal::Call)
         if send_node = nil_token_send(node)
-          if @sem_caps.has_key?(send_node)
+          if @sem_caps.has_key?(send_node) && @sem_has_cap.includes?(send_node)
             @sem_prefilled << send_node
           end
         end
       end
 
-      # # `CAP.times { V.send(nil) }` → semaphore variable name, else nil.
+      # # `CAP.times { sem.send(nil) }` (bare or `V.sem.send(nil)`) →
+      # # semaphore variable name, else nil.
       private def nil_token_send(times_call : Crystal::Call) : String?
         return nil unless times_call.name == "times"
         block = times_call.block
         return nil unless block
         body = block.body
         return nil unless body.is_a?(Crystal::Call)
-        return nil unless body.name == "send" && body.args.size == 1
+        return nil unless body.name == "send" && body.args.size == 1 && body.block.nil?
         return nil unless body.args.first.is_a?(Crystal::NilLiteral)
-        recv = body.obj
-        return nil unless recv.is_a?(Crystal::Call) && recv.args.empty? && recv.block.nil?
-        sem = recv.obj
-        sem.is_a?(Crystal::Var) ? sem.name : nil
+        channel_name(body.obj)
+      end
+
+      # # Variable / ivar / simple call receiver name (e.g. `sem`, `@sem`, `V.sem`).
+      private def channel_name(node : Crystal::ASTNode?) : String?
+        case node
+        when Crystal::Var, Crystal::InstanceVar, Crystal::ClassVar
+          node.name
+        when Crystal::Path
+          node.names.size == 1 ? node.names.first : nil
+        when Crystal::Call
+          node.args.empty? && node.block.nil? ? node.name : nil
+        end
       end
 
       # # `spawn` inside an `N.times` block: resolve both sides.
@@ -179,15 +196,12 @@ module Catalyst
         resolve_product(node, context, bound_name, sem_name, bound, @sem_caps[sem_name])
       end
 
-      # # `V.receive` (bare call form) inside a prefilled semaphore's
-      # # fan-out nest → variable name, else nil.
+      # # `sem.receive` inside a prefilled semaphore's fan-out nest →
+      # # variable name, else nil.
       private def receive_semaphore(node : Crystal::ASTNode) : String?
         return nil unless node.is_a?(Crystal::Call)
-        return nil unless node.name == "receive" && node.args.empty?
-        recv = node.obj
-        return nil unless recv.is_a?(Crystal::Call) && recv.args.empty? && recv.block.nil?
-        sem = recv.obj
-        sem.is_a?(Crystal::Var) ? sem.name : nil
+        return nil unless node.name == "receive" && node.args.empty? && node.block.nil?
+        channel_name(node.obj)
       end
 
       # # All corroborating conditions for a receive-site verdict.
@@ -197,9 +211,10 @@ module Catalyst
         @sem_prefilled.includes?(sem_name)
       end
 
-      # # Prefer the prefilled semaphore; else the first recorded one.
+      # # Only a prefilled sized Channel(Nil) is a semaphore. A completion
+      # # channel is also Channel(Nil), so a type match alone is not enough.
       private def best_semaphore : String?
-        @sem_prefilled.first? || @sem_caps.keys.first?
+        @sem_prefilled.first?
       end
 
       # # Shared verdict: known product over threshold → warning; known

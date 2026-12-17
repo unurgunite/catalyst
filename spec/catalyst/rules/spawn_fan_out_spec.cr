@@ -75,6 +75,45 @@ module Catalyst
           assert_no_finding(rule, code)
         end
 
+        it "stays silent on a completion channel" do
+          code = <<-CRYSTAL
+            workers = 16
+            done = Channel(Nil).new
+            workers.times do
+              spawn do
+                done.send(nil)
+              end
+            end
+            workers.times { done.receive }
+            CRYSTAL
+          assert_no_finding(rule, code)
+        end
+
+        it "stays silent on an unfilled Channel(Nil) even with a spawn loop" do
+          code = <<-CRYSTAL
+            done = Channel(Nil).new(16)
+            50.times do
+              spawn do
+                done.receive
+              end
+            end
+            CRYSTAL
+          assert_no_finding(rule, code)
+        end
+
+        it "flags a prefilled Channel(Nil) with bare send(nil) receiver" do
+          code = <<-CRYSTAL
+            sem = Channel(Nil).new(100)
+            100.times { sem.send(nil) }
+            50.times do
+              spawn do
+                sem.receive
+              end
+            end
+            CRYSTAL
+          assert_finding(rule, code)
+        end
+
         it "stays silent on task queues (non-Nil channels)" do
           code = <<-CRYSTAL
             task_ch = Channel(String).new(1024)
