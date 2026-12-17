@@ -1,6 +1,8 @@
 module Catalyst
   module Rules
     class SelectMapToFilterMap < Rule
+      SIDE_EFFECT_CALLS = {"<<", "[]=", "push", "concat", "clear", "delete", "unshift", "insert", "map!", "select!", "reject!"}
+
       def id : String
         "CAT-033"
       end
@@ -16,6 +18,7 @@ module Catalyst
       def check(node : Crystal::ASTNode, context : Context) : Array(Result)
         call = select_map_call(node)
         return [] of Result unless call
+        return [] of Result if side_effects?(call)
 
         line = call.location.try(&.line_number) || 0
         col = call.name_location.try(&.column_number) || 0
@@ -30,6 +33,43 @@ module Catalyst
           suggestion: "Combine into single pass: `arr.each { |x| result << transform(x) if condition(x) }`",
           confidence: "medium",
         )]
+      end
+
+      # # Combining two blocks is only sound when neither block mutates
+      # # outside state; decline fixes when a block writes or calls a known
+      # # mutator rather than pretending the order is interchangeable.
+      private def side_effects?(call : Crystal::Call) : Bool
+        target = call.obj.as?(Crystal::Call)
+        return false unless target
+        block_has_side_effects?(target.block) || block_has_side_effects?(call.block)
+      end
+
+      private def block_has_side_effects?(block : Crystal::Block?) : Bool
+        return false unless block
+        detector = SideEffectDetector.new
+        block.accept(detector)
+        detector.found?
+      end
+
+      private class SideEffectDetector < Crystal::Visitor
+        getter? found : Bool = false
+
+        def visit(node : Crystal::ASTNode) : Bool
+          case node
+          when Crystal::Assign, Crystal::OpAssign
+            @found = true
+            false
+          when Crystal::Call
+            if SelectMapToFilterMap::SIDE_EFFECT_CALLS.includes?(node.name)
+              @found = true
+              false
+            else
+              true
+            end
+          else
+            true
+          end
+        end
       end
 
       private def select_map_call(node : Crystal::ASTNode) : Crystal::Call?
