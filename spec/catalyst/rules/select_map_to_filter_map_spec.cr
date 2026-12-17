@@ -18,6 +18,22 @@ module Catalyst
           assert_finding(rule, "[1, 2, 3].select(&.positive?).map(&.to_s)")
         end
 
+        it "ignores chains whose blocks mutate an outer collection" do
+          code = <<-CR
+            events = [] of Int32
+            [1, 2, 3].select { |x| x > 0 }.map { |x| events << x; x * 2 }
+            CR
+          assert_no_finding(rule, code)
+        end
+
+        it "ignores chains whose blocks assign to an outer variable" do
+          code = <<-CR
+            total = 0
+            [1, 2, 3].select { |x| x > 0 }.map { |x| total += x; x * 2 }
+            CR
+          assert_no_finding(rule, code)
+        end
+
         it "ignores map without select" do
           assert_no_finding(rule, "[1, 2, 3].map { |x| x * 2 }")
         end
