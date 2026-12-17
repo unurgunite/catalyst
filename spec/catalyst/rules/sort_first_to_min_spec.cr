@@ -47,6 +47,31 @@ module Catalyst
         end
       end
 
+      describe "#fix_replacement" do
+        it "rewrites a normal sort.first" do
+          fix_for(rule, "[1, 2, 3].sort.first\n").should eq("[1, 2, 3].min")
+        end
+
+        it "does not rewrite inside a longer receiver name" do
+          code = "x = list.unsort.first + xs.sort.first\n"
+          fix_for(rule, code).should eq("x = list.unsort.first + xs.min")
+        end
+
+        it "does not rewrite inside a regex literal" do
+          code = "pattern = /sort.first/; [2, 1].sort.first\n"
+          fix_for(rule, code).should eq("pattern = /sort.first/; [2, 1].min")
+        end
+
+        it "keeps a string literal untouched" do
+          code = "puts \"sort.first\"; [2, 1].sort.first\n"
+          fix_for(rule, code).should eq("puts \"sort.first\"; [2, 1].min")
+        end
+
+        it "declines a multi-line chain" do
+          fix_for(rule, "xs.sort\n  .first\n").should be_nil
+        end
+      end
+
       describe "#id" do
         it "returns CAT-001" do
           rule.id.should eq("CAT-001")
