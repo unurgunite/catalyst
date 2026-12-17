@@ -1,5 +1,6 @@
 module Catalyst
   module Rules
+    # # See `MEMORY.md` for GC, fiber-stack and buffer measurement notes.
     # # A collection created without a size and then filled inside a loop
     # # pays for every growth step. The loop reveals the size, so the fix is
     # # cheap: `Array(T).new(items.size)`.

@@ -1,5 +1,6 @@
 module Catalyst
   module Rules
+    # # See `MEMORY.md` for GC, fiber-stack and buffer measurement notes.
     # # Fiber fan-out: `N.times { spawn }` × semaphore permits.
     ##
     # # A worker pool shaped as `FIBERS.times { spawn { ... } }` gated by a

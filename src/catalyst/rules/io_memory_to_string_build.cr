@@ -1,5 +1,6 @@
 module Catalyst
   module Rules
+    # # See `MEMORY.md` for GC, fiber-stack and buffer measurement notes.
     # Detects `IO::Memory.new` + `.to_s` / `.to_string` and suggests `String.build`.
     #
     # Writing to `IO::Memory` then converting to string allocates an intermediary.
