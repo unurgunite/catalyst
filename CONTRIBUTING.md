@@ -6,8 +6,8 @@
 2. Create rule file `src/catalyst/rules/<snake_name>.cr`.
 3. Create spec file `spec/catalyst/rules/<snake_name>_spec.cr`.
 4. Create bench file `bench/cat-NNN/bench_<snake_name>.cr`.
-5. Run `crystal scripts/generate_rules_require.cr` to regenerate requires (or just run `crystal spec` — macro auto-generates).
-6. Verify: `crystal spec && crystal tool format --check && crystal run bin/ameba.cr -- && crystal build src/catalyst.cr --release -o bin/catalyst`.
+5. Register with `Rule.all << self.new` in the rule file; `src/catalyst.cr` auto-generates requires from `scripts/generate_rules_require.cr` at compile time.
+6. Verify: `crystal spec && crystal tool format --check && crystal run bin/ameba.cr -- && crystal run scripts/check_fix_compiles.cr -- --run && crystal build src/catalyst.cr --release -o bin/catalyst`.
 
 ## Rule File Template
 
@@ -89,27 +89,27 @@ end
 
 ## PR Process
 
-1. Branch from `v0.2.x`:
+1. Branch from the current release branch (`vX.Y.Z`, currently `v0.10.0`). One card = one `feature/*` branch; do not stack feature branches:
 
    ```
-   git checkout v0.2.x
-   git pull origin v0.2.x
+   git checkout v0.10.0
+   git pull origin v0.10.0
    git checkout -b feature/<short-description>
    ```
 
 2. Implement rule + spec + bench.
-3. Commit:
+3. Commit with the base branch version in the headline:
 
    ```
-   git add -A
-   git commit -m "[0.2.x] Short description"
+   git add src/catalyst/rules/<name>.cr spec/catalyst/rules/<name>_spec.cr bench/cat-NNN/...
+   git commit -m "[0.10.0] Short description"
    ```
 
-4. Push and create PR:
+4. Push and create PR against the release branch:
 
    ```
    git push -u origin feature/<short-description>
-   gh pr create --base v0.2.x --fill --label rules
+   gh pr create --base v0.10.0 --fill
    ```
 
 5. PR description template:
@@ -158,4 +158,5 @@ end
 - `crystal spec` — all tests pass
 - `crystal tool format --check` — formatting clean
 - `crystal run bin/ameba.cr --` — no lint issues
+- `crystal run scripts/check_fix_compiles.cr -- --run` — every fix compiles
 - `crystal build src/catalyst.cr --release -o bin/catalyst` — binary builds
