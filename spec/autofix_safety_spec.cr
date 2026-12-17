@@ -25,4 +25,14 @@ describe "auto-fix rewriting" do
   it "rewrites keys.each to each_key" do
     fix_for(Catalyst::Rules::HashKeysEachToEachKey.new, "h = {\"a\" => 1}\nh.keys.each { |k| k }").should eq("h.each_key { |k| k }")
   end
+
+  it "preserves multibyte text before a rewritten call" do
+    fix_for(Catalyst::Rules::SortFirstToMin.new, %q(prefix = "é"; x.sort.first))
+      .should eq(%q(prefix = "é"; x.min))
+  end
+
+  it "respects escaped quotes when masking string literals" do
+    fix_for(Catalyst::Rules::SortFirstToMin.new, %q(puts "a\"sort.first" + x.sort.first))
+      .should eq(%q(puts "a\"sort.first" + x.min))
+  end
 end

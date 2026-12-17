@@ -18,7 +18,25 @@ module Catalyst
 
     # # Every `def` in `source`, keyed by the line the method starts on.
     # # Empty when the source does not parse.
+    @@last_index_source : String? = nil
+    @@last_methods : Hash(Int32, MethodInfo)? = nil
+
     def self.index_methods(source : String) : Hash(Int32, MethodInfo)
+      if cached = cached_methods(source)
+        return cached
+      end
+      methods = parse_methods(source)
+      @@last_index_source = source
+      @@last_methods = methods
+    end
+
+    private def self.cached_methods(source : String) : Hash(Int32, MethodInfo)?
+      cached_source = @@last_index_source
+      return nil unless cached_source && cached_source.same?(source)
+      @@last_methods
+    end
+
+    private def self.parse_methods(source : String) : Hash(Int32, MethodInfo)
       ast = Crystal::Parser.parse(source)
       indexer = MethodIndexer.new
       ast.accept(indexer)

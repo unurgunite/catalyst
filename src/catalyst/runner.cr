@@ -38,17 +38,18 @@ module Catalyst
     # # already counted and reported.
     private def analyze_file(file : String, sources : Hash(String, Array(String))) : Array(Result)?
       source = File.read(file)
-      sources[file] = source.lines
-      parse_file(file, source)
+      lines = source.lines
+      sources[file] = lines
+      parse_file(file, source, lines)
     rescue ex : Crystal::SyntaxException
       report_error("parse error in #{file}", ex.message)
     rescue ex : File::Error | IO::Error
       report_error("cannot read #{file}", ex.message)
     end
 
-    private def parse_file(file : String, source : String) : Array(Result)
+    private def parse_file(file : String, source : String, lines : Array(String)) : Array(Result)
       @rules.each(&.setup(file, source))
-      context = Context.new(file, source)
+      context = Context.new(file, source, lines)
       visitor = Visitors::FileVisitor.new(@rules, context)
       Crystal::Parser.new(source).parse.accept(visitor)
       visitor.results
