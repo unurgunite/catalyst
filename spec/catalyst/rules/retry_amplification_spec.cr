@@ -165,7 +165,7 @@ module Catalyst
             project_runner = Catalyst::Runner.new(Catalyst::Config.default, options, IO::Memory.new)
             results = project_runner.run([app])
             results.map(&.rule_id).should contain("CAT-053")
-            results.first.file.should eq(app)
+            results.first.file.gsub("\\", "/").should eq(app.gsub("\\", "/"))
             results.first.line.should eq(6)
             retry_file.should_not be_empty
           end
