@@ -32,24 +32,32 @@ module Catalyst
       end
 
       def check(node : Crystal::ASTNode, context : Context) : Array(Result)
-        return [] of Result unless node.is_a?(Crystal::Call)
-        return [] of Result unless node.name == "local"
-        return [] of Result unless (obj = node.obj).is_a?(Crystal::Path)
-        return [] of Result unless obj.names == ["Time"]
+        call = time_local_call(node)
+        return [] of Result unless call
 
-        line = node.location.try(&.line_number) || 0
-        col = node.name_location.try(&.column_number) || 0
+        [time_result(call, context)]
+      end
 
-        [Result.new(
+      private def time_local_call(node : Crystal::ASTNode) : Crystal::Call?
+        return nil unless node.is_a?(Crystal::Call)
+        return nil unless node.name == "local"
+        obj = node.obj.as?(Crystal::Path)
+        return nil unless obj && obj.names == ["Time"]
+
+        node
+      end
+
+      private def time_result(call : Crystal::Call, context : Context) : Result
+        Result.new(
           rule_id: id,
           severity: severity,
           message: "Use `Time.utc` instead of `Time.local` when local timezone is not required",
           file: context.file,
-          line: line,
-          column: col,
+          line: call.location.try(&.line_number) || 0,
+          column: call.name_location.try(&.column_number) || 0,
           suggestion: "Replace `Time.local(...)` with `Time.utc(...)`",
           confidence: "medium",
-        )]
+        )
       end
 
       Rule.all << self.new

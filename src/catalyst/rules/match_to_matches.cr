@@ -38,20 +38,21 @@ module Catalyst
         return [] of Result unless string_receiver?(call.obj)
         return [] of Result unless boolean_parent?(parent)
 
-        line = call.location.try(&.line_number) || 0
-        col = call.name_location.try(&.column_number) || 0
+        [match_result(call, context)]
+      end
 
-        [Result.new(
+      private def match_result(call : Crystal::Call, context : Context) : Result
+        Result.new(
           rule_id: id,
           severity: severity,
           message: "Use `String#matches?` instead of `String#match`",
           file: context.file,
-          line: line,
-          column: col,
+          line: call.location.try(&.line_number) || 0,
+          column: call.name_location.try(&.column_number) || 0,
           suggestion: "Use `matches?` instead of `match`",
           confidence: "medium",
           fix_edit: name_edit(call, "matches?"),
-        )]
+        )
       end
 
       private def match_call(node : Crystal::ASTNode) : Crystal::Call?

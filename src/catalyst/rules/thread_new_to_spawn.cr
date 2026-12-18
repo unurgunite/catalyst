@@ -20,26 +20,32 @@ module Catalyst
       end
 
       def check(node : Crystal::ASTNode, context : Context) : Array(Result)
-        return [] of Result unless node.is_a?(Crystal::Call)
-        return [] of Result unless node.name == "new"
+        call = thread_new_call(node)
+        return [] of Result unless call
 
-        obj = node.obj
-        return [] of Result unless obj.is_a?(Crystal::Path)
-        return [] of Result unless obj.names == ["Thread"]
+        [thread_result(call, context)]
+      end
 
-        line = node.location.try(&.line_number) || 0
-        col = node.name_location.try(&.column_number) || 0
+      private def thread_new_call(node : Crystal::ASTNode) : Crystal::Call?
+        return nil unless node.is_a?(Crystal::Call)
+        return nil unless node.name == "new"
+        obj = node.obj.as?(Crystal::Path)
+        return nil unless obj && obj.names == ["Thread"]
 
-        [Result.new(
+        node
+      end
+
+      private def thread_result(call : Crystal::Call, context : Context) : Result
+        Result.new(
           rule_id: id,
           severity: severity,
           message: "Use `spawn` instead of `Thread.new` (only if a fiber, not a thread, is really needed)",
           file: context.file,
-          line: line,
-          column: col,
+          line: call.location.try(&.line_number) || 0,
+          column: call.name_location.try(&.column_number) || 0,
           suggestion: "Replace `Thread.new { ... }` with `spawn { ... }` only when OS-thread semantics (parallelism, blocking calls, thread-local state) are not required",
           confidence: "low",
-        )]
+        )
       end
 
       Rule.all << self.new

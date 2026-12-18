@@ -337,24 +337,25 @@ end
 def benchmark_section(rule : Catalyst::Rule) : Array(String)
   bench = "bench/cat-#{rule.id.lchop("CAT-")}/"
   link = "> See [`#{bench}`](https://github.com/unurgunite/catalyst/tree/master/#{bench})"
-  lines = ["## Benchmark", ""]
   data = bench_data(rule)
+  data ? bench_note(data, link) : missing_bench_note(link)
+end
 
-  if data
-    lines.concat(bench_body(data))
-    lines.concat([link, "",
-                  "> [!NOTE]",
-                  "> Numbers are a single recorded run on the machine and Crystal version above,",
-                  "> not a guarantee. Re-run the benchmark on your own hardware before quoting them.",
-                  ""])
-  else
-    lines.concat(["> [!NOTE]", "> No timing table is published for this benchmark.", ">",
-                  link,
-                  ">",
-                  "> It prints its comparison when you run it; the numbers depend on the machine,",
-                  "> so they stay in the script rather than in this page.", ""])
-  end
-  lines
+def bench_note(data : BenchData, link : String) : Array(String)
+  ["## Benchmark", ""] + bench_body(data) + [link, "",
+                                             "> [!NOTE]",
+                                             "> Numbers are a single recorded run on the machine and Crystal version above,",
+                                             "> not a guarantee. Re-run the benchmark on your own hardware before quoting them.",
+                                             ""]
+end
+
+def missing_bench_note(link : String) : Array(String)
+  ["## Benchmark", "",
+   "> [!NOTE]", "> No timing table is published for this benchmark.", ">",
+   link,
+   ">",
+   "> It prints its comparison when you run it; the numbers depend on the machine,",
+   "> so they stay in the script rather than in this page.", ""]
 end
 
 def page(rule : Catalyst::Rule, entry : Entry) : String

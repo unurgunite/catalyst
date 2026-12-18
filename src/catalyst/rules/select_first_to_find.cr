@@ -32,23 +32,23 @@ module Catalyst
         filter_call = call.obj
         return [] of Result unless filter_call
 
+        [select_first_result(call, filter_call, context)]
+      end
+
+      private def select_first_result(call : Crystal::Call, filter_call : Crystal::ASTNode,
+                                      context : Context) : Result
         replacement = call.name == "first?" ? "find" : "find!"
-
-        line = call.location.try(&.line_number) || 0
-        col = call.name_location.try(&.column_number) || 0
-        fix = find_edit(filter_call, call, context, replacement)
-
-        [Result.new(
+        Result.new(
           rule_id: id,
           severity: severity,
           message: "Use `#{replacement}` instead of `select`/`filter` + `#{call.name}`",
           file: context.file,
-          line: line,
-          column: col,
+          line: call.location.try(&.line_number) || 0,
+          column: call.name_location.try(&.column_number) || 0,
           suggestion: "Replace `select{}/filter{}.#{call.name}` with `#{replacement}`",
           confidence: "high",
-          fix_edit: fix,
-        )]
+          fix_edit: find_edit(filter_call, call, context, replacement),
+        )
       end
 
       # # Rewrite the `select`/`filter` call and its `first` suffix from the
