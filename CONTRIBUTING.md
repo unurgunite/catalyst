@@ -160,3 +160,30 @@ end
 - `crystal run bin/ameba.cr --` — no lint issues
 - `crystal run scripts/check_fix_compiles.cr -- --run` — every fix compiles
 - `crystal build src/catalyst.cr --release -o bin/catalyst` — binary builds
+
+## Precision and corpus checks
+
+Synthetic fixtures live in `spec/fixtures/corpus/`. Run the per-rule report
+over them or over any local corpus:
+
+```bash
+crystal run scripts/corpus_report.cr -- spec/fixtures/corpus
+crystal run scripts/corpus_report.cr -- --all spec/fixtures/corpus
+```
+
+With no paths the script scans `src spec bench scripts`. `--all` includes
+opt-in rules by passing every registered rule ID to `--rules`. The output is
+a table of `rule_id`, finding count, file count and up to two examples.
+
+Precision budget:
+
+- A new default rule must be run over a local anonymized corpus before merge;
+  record the rule's finding count and sample shapes in the PR. False positives
+  should be fixed by narrowing the rule, not by downgrading it silently.
+- Opt-in rules may produce more findings, but the opt-in rationale in README
+  must state why the noise cannot be separated by syntax alone.
+- Never commit third-party source, real project names, paths, or author
+  handles. Describe a corpus as "codebase A/B/C" with file and finding counts
+  only; local scratch notes belong in `battle/` or outside the repository.
+- Use the report when reviewing CAT-054 and CAT-014 changes, and any future
+  retention/memory rule.
