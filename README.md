@@ -7,6 +7,7 @@ Fasterer for Crystal.
 
 * [Catalyst](#catalyst)
     * [Installation](#installation)
+    * [CI and editor integration](#ci-and-editor-integration)
     * [Usage](#usage)
     * [Configuration](#configuration)
     * [Rules](#rules)
@@ -25,6 +26,51 @@ git clone https://github.com/unurgunite/catalyst
 cd catalyst
 crystal build src/catalyst.cr --release -o bin/catalyst
 ```
+
+## CI and editor integration
+
+### GitHub Action
+
+```yaml
+- uses: unurgunite/catalyst@v0.15.0
+  with:
+    paths: src/
+    args: --ci --severity warning
+```
+
+The action downloads the matching release binary for the runner (Linux x64,
+macOS arm64/x64, Windows x64) and runs Catalyst. Pass
+`args: --ci --format sarif` with `output: catalyst.sarif` to write a SARIF
+file for `github/codeql-action/upload-sarif`; use `if: always()` on the upload
+step because `--ci` exits `1` when findings exist.
+
+### Pre-commit
+
+```yaml
+repos:
+  - repo: https://github.com/unurgunite/catalyst
+    rev: v0.15.0
+    hooks:
+      - id: catalyst
+```
+
+The hook runs Catalyst with `--ci` on staged `.cr` files. It uses a `catalyst`
+binary on `PATH` when present; otherwise it builds one from the hook checkout
+with Crystal.
+
+### Baseline workflow
+
+Record existing debt once and gate only on new findings:
+
+```bash
+catalyst --update-baseline .catalyst-baseline.json src/
+git add .catalyst-baseline.json
+catalyst --baseline .catalyst-baseline.json --ci src/
+```
+
+Baseline keys use file, rule id and message (not line numbers), so moving code
+does not turn old debt into new failures. Commit the baseline file with the
+project so CI and local runs agree.
 
 ## Usage
 

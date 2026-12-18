@@ -1,0 +1,71 @@
+name: Catalyst
+description: Static performance analysis for Crystal — allocations, complexity and resource leaks
+author: unurgunite
+branding:
+  icon: gauge
+  color: purple
+
+inputs:
+  paths:
+    description: Paths passed to Catalyst
+    required: false
+    default: .
+  args:
+    description: Extra Catalyst arguments
+    required: false
+    default: --ci
+  version:
+    description: Catalyst release version, or latest
+    required: false
+    default: latest
+  output:
+    description: Optional file path to write output to (for example SARIF)
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        CATALYST_VERSION: ${{ inputs.version }}
+        RUNNER_OS_NAME: ${{ runner.os }}
+        RUNNER_ARCH_NAME: ${{ runner.arch }}
+      run: |
+        set -euo pipefail
+        case "${RUNNER_OS_NAME}-${RUNNER_ARCH_NAME}" in
+          Linux-X64) target="x86_64-unknown-linux-gnu" ;;
+          macOS-ARM64) target="aarch64-apple-darwin" ;;
+          macOS-X64) target="x86_64-apple-darwin" ;;
+          Windows-X64) target="x86_64-pc-windows-msvc" ;;
+          *)
+            echo "catalyst: unsupported platform ${RUNNER_OS_NAME}-${RUNNER_ARCH_NAME} (supported: Linux x64, macOS arm64/x64, Windows x64)" >&2
+            exit 1
+            ;;
+        esac
+        if [ "$CATALYST_VERSION" = "latest" ]; then
+          url="https://github.com/unurgunite/catalyst/releases/latest/download/catalyst-${target}.tar.gz"
+        else
+          version="${CATALYST_VERSION#v}"
+          url="https://github.com/unurgunite/catalyst/releases/download/v${version}/catalyst-${target}.tar.gz"
+        fi
+        dest="${RUNNER_TEMP}/catalyst-bin"
+        mkdir -p "$dest"
+        curl -fsSL "$url" | tar -xz -C "$dest"
+        if [ "$RUNNER_OS_NAME" = "Windows" ]; then
+          echo "CATALYST_BIN=${dest}/catalyst.exe" >> "$GITHUB_ENV"
+        else
+          echo "CATALYST_BIN=${dest}/catalyst" >> "$GITHUB_ENV"
+        fi
+    - shell: bash
+      env:
+        CATALYST_ARGS: ${{ inputs.args }}
+        CATALYST_PATHS: ${{ inputs.paths }}
+        CATALYST_OUTPUT: ${{ inputs.output }}
+      run: |
+        set -euo pipefail
+        if [ -n "$CATALYST_OUTPUT" ]; then
+          "$CATALYST_BIN" $CATALYST_ARGS $CATALYST_PATHS > "$CATALYST_OUTPUT"
+        else
+          "$CATALYST_BIN" $CATALYST_ARGS $CATALYST_PATHS
+        fi

@@ -59,6 +59,22 @@ describe Catalyst::CLI do
   # The exit code and the report must agree on what counts as a finding.
   # Severity filtering used to run inside the formatters only, so `--ci` at a
   # severity above the findings' own exited 1 while printing nothing at all.
+  describe "--ci baseline workflow" do
+    it "gates on new findings only" do
+      temp_dir do |dir|
+        config = write(dir, ".catalyst.yml", "severity: warning\nformat: terminal\n")
+        source = write(dir, "a.cr", "x = [3, 1].sort.first\n")
+        baseline = File.join(dir, "baseline.json")
+
+        Catalyst::CLI.run(["--config", config, "--update-baseline", baseline, source]).should eq(0)
+        Catalyst::CLI.run(["--config", config, "--baseline", baseline, "--ci", source]).should eq(0)
+
+        fresh = write(dir, "b.cr", "y = [2, 1].sort.last\n")
+        Catalyst::CLI.run(["--config", config, "--baseline", baseline, "--ci", fresh]).should eq(1)
+      end
+    end
+  end
+
   describe "--ci" do
     it "exits 0 when every finding is below the minimum severity" do
       temp_dir do |dir|
