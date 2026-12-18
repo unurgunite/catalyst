@@ -55,10 +55,10 @@ project (1135 `.cr` files, paths withheld).
 
 | Target | Mode | Findings | Wall | Peak RSS |
 |--------|------|----------|------|----------|
-| repository | default | 34 | 0.08 s | 8.6 MiB |
-| repository | `--project` | 34 (identical) | 0.09 s | 8.7 MiB |
-| corpus A | default | 34 | 1.27 s | 20.7 MiB |
-| corpus A | `--project` | 34 (identical) | 1.21 s | 27.4 MiB |
+| repository | default | 34 | 0.08 s | 8.7 MiB |
+| repository | `--project` | 34 (identical) | 0.09 s | 8.8 MiB |
+| corpus A | default | 30 | 1.15 s | 20.7 MiB |
+| corpus A | `--project` | 30 (identical) | 1.17 s | 27.5 MiB |
 
 Project mode indexes each file, then drops the parsed AST and lets the
 analysis pass parse the source again. Keeping only the syntax index metadata
