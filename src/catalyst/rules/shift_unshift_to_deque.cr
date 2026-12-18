@@ -41,9 +41,14 @@ module Catalyst
         return [] of Result unless node.is_a?(Crystal::Call)
         return [] of Result unless node.name == "shift" || node.name == "unshift"
         return [] of Result unless node.obj
+        return [] of Result if cli_argv?(node.obj)
         return [] of Result if @loop_depth == 0
 
         [shift_result(node, context)]
+      end
+
+      private def cli_argv?(node : Crystal::ASTNode?) : Bool
+        node.is_a?(Crystal::Path) && node.names == ["ARGV"]
       end
 
       private def shift_result(call : Crystal::Call, context : Context) : Result

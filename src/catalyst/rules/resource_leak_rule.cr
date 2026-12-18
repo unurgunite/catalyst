@@ -44,6 +44,7 @@ module Catalyst
         line = call.location.try(&.line_number) || 0
         return [] of Result if released_later?(line)
         return [] of Result if returned_to_caller?(line)
+        return [] of Result if stored_in_ivar?(line)
 
         [leak_result(call, context)]
       end
@@ -151,6 +152,16 @@ module Catalyst
         text = strip_comment(@source_lines[line - 1])
         match = text.match(/\s*(?:@|@@)?(\w+)\s*=\s*[A-Z]/)
         match.try(&.[1])
+      end
+
+      # # True when the local handle is assigned to an instance/class variable,
+      # # meaning the object keeps ownership beyond this method.
+      private def stored_in_ivar?(line : Int32) : Bool
+        body = method_body(line)
+        name = assigned_name(line)
+        return false unless body && name
+        pattern = /\A@@?\w+\s*=\s*#{Regex.escape(name)}\z/
+        body.any? { |text| pattern.matches?(strip_comment(text).strip) }
       end
 
       # # Lines of the method body containing `line`. At top level this is

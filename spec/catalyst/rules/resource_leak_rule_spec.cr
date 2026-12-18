@@ -216,3 +216,17 @@ describe "method scope" do
     leak_rule(Catalyst::Rules::TcpSocketLeak.new, second).should eq(1)
   end
 end
+describe "ownership transfer" do
+  it "stays silent when a handle is assigned to an instance variable" do
+    code = <<-CRYSTAL
+      class Conn
+        def initialize
+          socket = TCPSocket.new("host", 80)
+          socket.sync = false
+          @socket = socket
+        end
+      end
+      CRYSTAL
+    leak_rule(Catalyst::Rules::TcpSocketLeak.new, code).should eq(0)
+  end
+end
