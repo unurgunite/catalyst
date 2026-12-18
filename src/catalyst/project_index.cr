@@ -7,7 +7,7 @@
 # per-file behavior instead of failing the whole run.
 module Catalyst
   class ProjectIndex
-    record MethodDef, name : String, owner : String, takes_block : Bool, file : String
+    record MethodDef, name : String, owner : String, takes_block : Bool, file : String, retrying : Bool = false
 
     getter files : Array(String)
     # Raw require strings per file, including stdlib/external requires.
@@ -100,7 +100,7 @@ module Catalyst
       collector.constants.each { |name| add(@constants, name, file) }
       collector.references.each { |name| add(@references, name, file) }
       collector.methods.each do |method|
-        @methods << MethodDef.new(method.name, method.owner, method.takes_block, file)
+        @methods << MethodDef.new(method.name, method.owner, method.takes_block, file, method.retrying)
         if method.takes_block
           (@blocks_by_owner[method.owner] ||= Set(String).new) << method.name
         end
@@ -148,7 +148,7 @@ module Catalyst
 
       def visit(node : Crystal::Def)
         owner = @scope.join("::")
-        @methods << MethodDef.new(node.name, owner, !node.block_arg.nil?, @file)
+        @methods << MethodDef.new(node.name, owner, !node.block_arg.nil?, @file, RetryShape.retrying_def?(node))
         true
       end
 

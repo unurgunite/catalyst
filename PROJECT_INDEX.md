@@ -13,9 +13,9 @@ The index is intentionally not a type system. It records:
 - scanned files and local `require` edges (relative requires are resolved
   and followed, so naming one entry file can still reach its imports);
 - raw require strings, including stdlib and shard requires (kept, not read);
-- declared module/class names, `def` definitions with their owner type and
-  block argument, assigned constants, and syntactic `Path` references that
-  mention a name.
+- declared module/class names, `def` definitions with their owner type,
+  block argument and retry-loop shape, assigned constants, and syntactic
+  `Path` references that mention a name.
 
 Unreadable or unparsable files are skipped and listed in `skipped`; the rest
 of the project still analyzes, and per-file behavior is unchanged.
@@ -47,6 +47,11 @@ App::Log.info("hello #{name}")
 Default mode stays silent on `app.cr`; `catalyst --project app.cr` reports
 CAT-037.
 
+CAT-053 (`retry_amplification`) also reads the index: a retrying method is one
+whose body has a loop containing a rescue clause and a `sleep` backoff, and
+`--project` lets a call inside another retry loop resolve that method across
+indexed files. Without `--project`, the lookup stays within the current file.
+
 ## Measurements
 
 macOS ARM, Crystal 1.22.3, release build, median of 3 runs. The repository
@@ -75,5 +80,5 @@ default.
   not indexed.
 - An incomplete scan set degrades gracefully: cross-file facts are simply
   absent rather than producing errors or guessed findings.
-- Only CAT-037 reads the index today; other cross-file candidates are
-  deferred until each has its own failing spec.
+- Only CAT-037 and CAT-053 read the index today; other cross-file candidates
+  are deferred until each has its own failing spec.

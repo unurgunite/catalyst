@@ -164,10 +164,18 @@ CATALOG = {
                 problem: "A blocking call on the event-loop thread stops every other fiber, not just the caller. Such a call needs a timeout.",
                 bad: "spawn { Process.run(\"curl\", [\"http://example.com\"]) }",
                 good: "spawn { Process.run(\"curl\", [\"--max-time\", \"5\", \"http://example.com\"]) }"},
+  "CAT-053" => {category: "Concurrency", title: "Nested retry amplification",
+                problem: "Calling a method that itself retries from inside another retry loop multiplies the attempt count (for example 5 x 5 = 25 attempts). Keep retries in one layer and pass a deadline down.",
+                bad: "def fetch(url)\n  5.times do\n    begin\n      get(url)\n    rescue\n      sleep 1\n    end\n  end\nend",
+                good: "def fetch(url)\n  get(url, deadline: 3.seconds)\nend"},
   "CAT-054" => {category: "Resource & IO", title: "HTTP::Client.new in loop",
                 problem: "A new `HTTP::Client` per loop iteration repeats object setup and, when used, the connection handshake. Reuse one client or a pool instead; a blockless unclosed client is already CAT-028.",
                 bad: "3.times do\n  client = HTTP::Client.new(uri)\n  client.get(\"/\")\n  client.close\nend",
                 good: "client = HTTP::Client.new(uri)\n3.times { client.get(\"/\") }\nclient.close"},
+  "CAT-055" => {category: "Performance & Idiom", title: "Fixed sleep in loop",
+                problem: "An unconditional fixed `sleep` on every iteration adds latency per item. A pause may be intentional throttling, so this rule is opt-in; sleep inside a rescue backoff is ignored.",
+                bad: "batches.each do |batch|\n  send_batch(batch)\n  sleep 500.milliseconds\nend",
+                good: "batches.each { |batch| send_batch(batch) }"},
 } of String => Entry
 
 CATEGORY_ORDER = ["Array & Enumerable", "Hash", "String", "Resource & IO",

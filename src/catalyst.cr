@@ -2,6 +2,7 @@ require "compiler/crystal/syntax"
 require "./catalyst/version"
 require "./catalyst/config"
 require "./catalyst/type_mode"
+require "./catalyst/retry_shape"
 require "./catalyst/project_index"
 require "./catalyst/rules/base"
 

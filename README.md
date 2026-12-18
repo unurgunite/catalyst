@@ -7,6 +7,7 @@ Fasterer for Crystal.
 
 * [Catalyst](#catalyst)
     * [Installation](#installation)
+    * [CI and editor integration](#ci-and-editor-integration)
     * [Usage](#usage)
     * [Configuration](#configuration)
     * [Rules](#rules)
@@ -25,6 +26,51 @@ git clone https://github.com/unurgunite/catalyst
 cd catalyst
 crystal build src/catalyst.cr --release -o bin/catalyst
 ```
+
+## CI and editor integration
+
+### GitHub Action
+
+```yaml
+- uses: unurgunite/catalyst@v0.15.0
+  with:
+    paths: src/
+    args: --ci --severity warning
+```
+
+The action downloads the matching release binary for the runner (Linux x64,
+macOS arm64/x64, Windows x64) and runs Catalyst. Pass
+`args: --ci --format sarif` with `output: catalyst.sarif` to write a SARIF
+file for `github/codeql-action/upload-sarif`; use `if: always()` on the upload
+step because `--ci` exits `1` when findings exist.
+
+### Pre-commit
+
+```yaml
+repos:
+  - repo: https://github.com/unurgunite/catalyst
+    rev: v0.15.0
+    hooks:
+      - id: catalyst
+```
+
+The hook runs Catalyst with `--ci` on staged `.cr` files. It uses a `catalyst`
+binary on `PATH` when present; otherwise it builds one from the hook checkout
+with Crystal.
+
+### Baseline workflow
+
+Record existing debt once and gate only on new findings:
+
+```bash
+catalyst --update-baseline .catalyst-baseline.json src/
+git add .catalyst-baseline.json
+catalyst --baseline .catalyst-baseline.json --ci src/
+```
+
+Baseline keys use file, rule id and message (not line numbers), so moving code
+does not turn old debt into new failures. Commit the baseline file with the
+project so CI and local runs agree.
 
 ## Usage
 
@@ -124,9 +170,9 @@ opt-in rather than built in.
 
 ## Rules
 
-All 44 rules are documented in the [Wiki](https://github.com/unurgunite/catalyst/wiki). Numbers are not contiguous: CAT-011, 019, 024, 036, 040, 044, 046, 047 and 048 were removed, and CAT-053 is unused; those numbers stay reserved so an old `ignore` entry still means what it did.
+All 46 rules are documented in the [Wiki](https://github.com/unurgunite/catalyst/wiki). Numbers are not contiguous: CAT-011, 019, 024, 036, 040, 044, 046, 047 and 048 were removed; those numbers stay reserved so an old `ignore` entry still means what it did.
 
-Six rules are off by default, because their advice cannot be told apart
+Seven rules are off by default, because their advice cannot be told apart
 from correct code by looking at the source:
 
 | Rule | Why it is off | Turn it on with |
@@ -137,6 +183,7 @@ from correct code by looking at the source:
 | CAT-038 | A capacity hint only pays off when the final size is known, and that is a runtime fact. | `--rules CAT-038` |
 | CAT-045 | Whether a `raise` is an expected failure or a bug is a trust-boundary question no syntax answers. | `--rules CAT-045` |
 | CAT-049 | A thread is only the wrong choice when a fiber really suffices. | `--rules CAT-049` |
+| CAT-055 | A fixed pause in a loop can be intentional throttling, not per-item latency; the syntax cannot tell them apart. | `--rules CAT-055` |
 
 Either form works for every one of them; `--rules` re-enables a rule for
 one run, a config entry for good:
