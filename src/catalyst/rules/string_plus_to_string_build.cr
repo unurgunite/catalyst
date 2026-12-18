@@ -1,5 +1,6 @@
 module Catalyst
   module Rules
+    # # See `MEMORY.md` for GC, fiber-stack and buffer measurement notes.
     # Detects `String#+`/`String#+=` inside loops and suggests `String.build`.
     #
     # String concatenation in loops creates a new string on each iteration,

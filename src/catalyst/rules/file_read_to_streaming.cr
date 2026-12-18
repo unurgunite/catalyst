@@ -1,8 +1,11 @@
 module Catalyst
   module Rules
+    # # See `MEMORY.md` for GC, fiber-stack and buffer measurement notes.
     class FileReadToStreaming < Rule
       include LoopTracking
       FILE_METHODS = {"read", "read_lines"}
+      # # `IO#gets_to_end`/`getb_to_end` materialize all remaining input.
+      IO_READ_METHODS = {"gets_to_end", "getb_to_end"}
 
       # # `X.from_yaml(File.read(path))` reads a config by construction —
       # # streaming it would only complicate the code.
@@ -69,12 +72,18 @@ module Catalyst
           return [] of Result
         end
 
-        call = file_read_call(node)
-        return [] of Result unless call
-        return [] of Result if @config_parse_reads.includes?(call.object_id)
-        return [] of Result if config_file?(call)
+        if call = file_read_call(node)
+          return [] of Result if @config_parse_reads.includes?(call.object_id)
+          return [] of Result if config_file?(call)
 
-        [build_result(call, context)]
+          return [build_result(call, context)]
+        end
+
+        if call = io_read_call(node)
+          return [build_io_result(call, context)]
+        end
+
+        [] of Result
       end
 
       private def remember_config_read(parse_call : Crystal::Call) : Nil
@@ -101,6 +110,44 @@ module Catalyst
           column: call.name_location.try(&.column_number) || 0,
           suggestion: "Replace `File.#{call.name}` with `File.open` for streaming",
           confidence: confidence,
+        )
+      end
+
+      # # Whole-input IO reads are only reported inside loops: one-off
+      # # `gets_to_end` calls are common for process output, test buffers and
+      # # `STDIN`, and the corpus showed no actionable signal outside loops.
+      private def io_read_call(node : Crystal::ASTNode) : Crystal::Call?
+        return nil unless node.is_a?(Crystal::Call)
+        return nil unless node.name.in?(IO_READ_METHODS)
+        return nil unless @loop_depth > 0
+        target = node.obj
+        return nil unless target
+        return nil if io_memory?(target)
+        return nil if target.is_a?(Crystal::Path) && target.names == ["STDIN"]
+        node
+      end
+
+      private def io_memory?(node : Crystal::ASTNode?) : Bool
+        case node
+        when Crystal::Path
+          node.names == ["IO", "Memory"]
+        when Crystal::Call
+          node.name == "new" && io_memory?(node.obj)
+        else
+          false
+        end
+      end
+
+      private def build_io_result(call : Crystal::Call, context : Context) : Result
+        Result.new(
+          rule_id: id,
+          severity: severity,
+          message: "Avoid `#{call.name}` inside a loop — it materializes the entire input on every iteration",
+          file: context.file,
+          line: call.location.try(&.line_number) || 0,
+          column: call.name_location.try(&.column_number) || 0,
+          suggestion: "Read the input once before the loop or consume it incrementally",
+          confidence: "medium",
         )
       end
 

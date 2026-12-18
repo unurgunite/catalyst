@@ -32,6 +32,28 @@ n=100000  File.read_lines=1.128e-2s File.each_line=1.1241e-2s 1.00x faster
 > `File.read` loads the entire file into memory (O(n) memory), while `File.open` + `each_line`
 > processes line-by-line (O(1) memory). For very large files, streaming prevents OOM.
 
+## IO#gets_to_end vs streaming
+
+`IO#gets_to_end` and `IO#getb_to_end` materialize all remaining input in one
+String; the rule reports them only inside loops, where the materialization
+repeats every iteration.
+
+### Results (macOS ARM, Crystal 1.22.3)
+
+```
+n=10      gets_to_end=1.0e-6   s  each_line=1.0e-6   s  0.49x faster
+n=100     gets_to_end=0.0      s  each_line=8.0e-6   s  0.05x faster
+n=1000    gets_to_end=1.0e-6   s  each_line=6.8e-5   s  0.02x faster
+n=10000   gets_to_end=7.0e-6   s  each_line=0.000813 s  0.01x faster
+n=100000  gets_to_end=0.000283 s  each_line=0.006913 s  0.04x faster
+```
+
+The benefit is bounded memory, not raw speed: line-by-line processing is
+slower on this in-memory input, but peak memory stays O(line) instead of
+O(input).
+
 ## Run
 
 `crystal run bench/cat-014/bench_file_read_to_streaming.cr`
+
+`crystal run bench/cat-014/bench_io_gets_to_end.cr`

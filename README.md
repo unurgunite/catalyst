@@ -10,6 +10,7 @@ Fasterer for Crystal.
     * [Usage](#usage)
     * [Configuration](#configuration)
     * [Rules](#rules)
+    * [Memory, GC and fibers](#memory-gc-and-fibers)
     * [Development](#development)
     * [License](#license)
 
@@ -101,14 +102,14 @@ call, so it is opt-in rather than built in.
 
 ## Rules
 
-All 43 rules are documented in the [Wiki](https://github.com/unurgunite/catalyst/wiki). Numbers are not contiguous: CAT-011, 019, 024, 036, 040, 044, 046, 047 and 048 were removed, and their numbers stay retired so an old `ignore` entry still means what it did.
+All 44 rules are documented in the [Wiki](https://github.com/unurgunite/catalyst/wiki). Numbers are not contiguous: CAT-011, 019, 024, 036, 040, 044, 046, 047 and 048 were removed, and CAT-053 is unused; those numbers stay reserved so an old `ignore` entry still means what it did.
 
 Six rules are off by default, because their advice cannot be told apart
 from correct code by looking at the source:
 
 | Rule | Why it is off | Turn it on with |
 |------|---------------|-----------------|
-| CAT-014 | Whether a file is read whole or streamed depends on its size, which is not in the code. On 3166 third-party files all 49 findings were `File.read` on a config, a test fixture, or a method returning `String`. | `--rules CAT-014` |
+| CAT-014 | Whether a file is read whole or streamed depends on its size, which is not in the code. On 3166 third-party files all 49 findings were `File.read` on a config, a test fixture, or a method returning `String`. `IO#gets_to_end`/`getb_to_end` is reported only inside loops. | `--rules CAT-014` |
 | CAT-015 | Struct versus class is a memory decision that depends on the data's lifetime, which the syntax does not show. | `--rules CAT-015` |
 | CAT-017 | Whether local time is wrong depends on how and where the program runs. | `--rules CAT-017` |
 | CAT-038 | A capacity hint only pays off when the final size is known, and that is a runtime fact. | `--rules CAT-038` |
@@ -133,6 +134,19 @@ Quick reference:
 ```bash
 catalyst --list-rules
 ```
+
+## Memory, GC and fibers
+
+Static rules can point at likely memory costs, but they cannot measure a
+service's RSS. See [MEMORY.md](MEMORY.md) for practical notes on peak RSS and
+`GC_PRINT_STATS`, libgc heap variables (`GC_INITIAL_HEAP_SIZE`,
+`GC_MAXIMUM_HEAP_SIZE`), fiber stack reservations, and the memory pressure
+behind CAT-010, CAT-014, CAT-020, CAT-038, CAT-051 and CAT-054.
+
+Catalyst itself does not set GC environment variables and makes no promise of a
+specific memory footprint such as 15 MB RSS. For runtime retention or heap
+growth, profile the service with runtime tools and a workload that matches
+production.
 
 ## Development
 

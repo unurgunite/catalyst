@@ -78,6 +78,32 @@ module Catalyst
           results.first.severity.should eq("warning")
           results.first.confidence.should eq("medium")
         end
+
+        it "flags IO#gets_to_end inside loops as warning/medium" do
+          results = run_rule(rule, %(3.times { stream.gets_to_end }))
+          results.size.should eq(1)
+          results.first.severity.should eq("warning")
+          results.first.confidence.should eq("medium")
+          results.first.message.should contain("gets_to_end")
+        end
+
+        it "flags IO#getb_to_end inside while loops" do
+          results = run_rule(rule, %(while has_data\n  stream.getb_to_end\nend))
+          results.size.should eq(1)
+          results.first.message.should contain("getb_to_end")
+        end
+
+        it "ignores one-off IO#gets_to_end outside loops" do
+          assert_no_finding(rule, %(output = process_out.rewind.gets_to_end))
+        end
+
+        it "ignores IO::Memory whole-input reads in loops" do
+          assert_no_finding(rule, %(3.times { IO::Memory.new("data").gets_to_end }))
+        end
+
+        it "ignores STDIN.gets_to_end in loops" do
+          assert_no_finding(rule, %(while true\n  STDIN.gets_to_end\nend))
+        end
       end
 
       describe "#id" do
