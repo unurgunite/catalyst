@@ -105,7 +105,7 @@ module Catalyst
     end
 
     private def apply_fixes(results : Array(Result)) : Nil
-      fixable = results.select(&.fix_replacement)
+      fixable = results.select(&.fixable?)
       if fixable.empty?
         @io.puts "catalyst: nothing to fix" if @options.fix? || @options.dry_run?
         return
@@ -142,38 +142,174 @@ module Catalyst
       @io.puts "catalyst: fixed #{file} (backup: #{backup})"
     end
 
-    # Applies each replacement to its line and returns the new source.
-    private def rewrite(source : String, file : String, file_results : Array(Result)) : String
-      lines = source.lines
-      applied_lines = Set(Int32).new
+    # # Pending edit with absolute character offsets into the source.
+    private struct PendingEdit
+      getter result : Result
+      getter start_index : Int32
+      getter end_index : Int32
+      getter replacement : String
 
-      file_results.sort_by { |result| -result.line }.each do |result|
-        apply_replacement(lines, file, result, applied_lines)
+      def initialize(@result : Result, @start_index : Int32, @end_index : Int32, @replacement : String)
       end
-
-      # `String#lines` drops the trailing newline; writing the join back
-      # unchanged would silently strip it from every fixed file.
-      updated = lines.join("\n")
-      updated += "\n" if source.ends_with?('\n')
-      updated
     end
 
-    # # Replace one line, reporting why a replacement was not applied.
-    ##
-    # # One line may host several findings. Applying the whole line twice
-    # # would drop the second fix, so only the first replacement per line is
-    # # applied and the rest are reported as skipped.
-    private def apply_replacement(lines : Array(String), file : String,
-                                  result : Result, applied_lines : Set(Int32)) : Nil
-      return if result.line < 1 || result.line > lines.size
-      return unless replacement = result.fix_replacement
+    # # Apply every non-overlapping edit to the original source. Edits are
+    # # sorted by their start offset, then applied from the end so earlier
+    # # offsets stay valid. A span edit supports several fixes on one line
+    # # and a multi-line range; a legacy whole-line replacement still works.
+    private def rewrite(source : String, file : String, file_results : Array(Result)) : String
+      edits = collect_edits(source, file, file_results)
+      apply_edits(source, file, edits)
+    end
 
-      unless applied_lines.add?(result.line)
-        @io.puts "catalyst: skipped #{result.rule_id} at #{file}:#{result.line} — same line already fixed"
+    # # Turn findings into absolute source ranges. Invalid ranges and
+    # # overlapping ranges are reported and dropped rather than guessed at.
+    private def collect_edits(source : String, file : String, file_results : Array(Result)) : Array(PendingEdit)
+      starts = line_starts(source)
+      edits = [] of PendingEdit
+
+      file_results.each do |result|
+        if edit = result.fix_edit
+          add_fix_edit(edits, source, file, starts, result, edit)
+        elsif replacement = result.fix_replacement
+          add_legacy_edit(edits, source, file, starts, result, replacement)
+        end
+      end
+
+      reject_overlaps(edits, file)
+    end
+
+    # # Remember the character offset where each line starts. Counting
+    # # characters keeps spans correct for UTF-8 text; CRLF endings are
+    # # preserved because the edit never covers a newline.
+    private def line_starts(source : String) : Array(Int32)
+      starts = [0]
+      source.each_char_with_index do |char, index|
+        starts << index + 1 if char == '\n'
+      end
+      starts
+    end
+
+    private def add_fix_edit(edits : Array(PendingEdit), source : String, file : String,
+                             starts : Array(Int32), result : Result, edit : FixEdit) : Nil
+      indexes = edit_offsets(source, starts, edit)
+      unless indexes
+        skip_edit(result, file, "invalid fix span")
         return
       end
 
-      lines[result.line - 1] = replacement
+      start_index, end_index = indexes
+      add_edit(edits, source, result, start_index, end_index, edit.replacement)
+    end
+
+    # # Absolute character offsets for a valid edit, or nil when its lines,
+    # # columns or ordering do not describe a real span in `source`.
+    private def edit_offsets(source : String, starts : Array(Int32), edit : FixEdit) : {Int32, Int32}?
+      return nil unless edit.valid?
+      start_index = offset_for(starts, edit.start_line, edit.start_column)
+      end_index = offset_for(starts, edit.end_line, edit.end_column + 1)
+      return nil unless start_index && end_index
+      return nil unless end_index > start_index && end_index <= source.size
+      return nil unless within_lines?(source, starts, edit.start_line, edit.end_line, start_index, end_index)
+
+      {start_index, end_index}
+    end
+
+    # # Legacy rules replace the whole line. Convert that to one range so
+    # # the same overlap and ordering code handles it.
+    private def add_legacy_edit(edits : Array(PendingEdit), source : String, file : String,
+                                starts : Array(Int32), result : Result, replacement : String) : Nil
+      line = result.line
+      unless line >= 1 && line <= starts.size
+        skip_edit(result, file, "invalid line")
+        return
+      end
+
+      start_index = starts[line - 1]
+      line_end = line < starts.size ? starts[line] : source.size
+      content_end = line_content_end(source, start_index, line_end)
+      add_edit(edits, source, result, start_index, content_end, replacement)
+    end
+
+    private def add_edit(edits : Array(PendingEdit), source : String, result : Result,
+                         start_index : Int32, end_index : Int32, replacement : String) : Nil
+      # A fix that rewrites the same text is a no-op, not a reason to save
+      # the file or create a backup.
+      return if source[start_index...end_index] == replacement
+
+      edits << PendingEdit.new(result, start_index, end_index, replacement)
+    end
+
+    private def offset_for(starts : Array(Int32), line : Int32, column : Int32) : Int32?
+      return nil if line < 1 || line > starts.size || column < 1
+
+      starts[line - 1] + column - 1
+    end
+
+    # # The span must start and end on the requested lines, not merely have
+    # # offsets that happen to be inside them.
+    private def within_lines?(source : String, starts : Array(Int32), start_line : Int32,
+                              end_line : Int32, start_index : Int32, end_index : Int32) : Bool
+      return false if start_index < line_content_start(starts, start_line)
+      return false if start_index > line_content_end_for(source, starts, start_line)
+      return false if end_index < line_content_start(starts, end_line)
+      return false if end_index > line_content_end_for(source, starts, end_line)
+
+      true
+    end
+
+    private def line_content_start(starts : Array(Int32), line : Int32) : Int32
+      starts[line - 1]
+    end
+
+    private def line_content_end_for(source : String, starts : Array(Int32), line : Int32) : Int32
+      start_index = starts[line - 1]
+      line_end = line < starts.size ? starts[line] : source.size
+      line_content_end(source, start_index, line_end)
+    end
+
+    # # End offset of a line's text, excluding the CR/LF terminator.
+    private def line_content_end(source : String, start_index : Int32, line_end : Int32) : Int32
+      content_end = line_end
+      content_end -= 1 if content_end > start_index && source[content_end - 1] == '\n'
+      content_end -= 1 if content_end > start_index && source[content_end - 1] == '\r'
+      content_end
+    end
+
+    # # Keep the first edit in source order and drop any later range that
+    # # overlaps it. A dropped edit gets a diagnostic instead of a partial
+    # # rewrite that could change the program.
+    private def reject_overlaps(edits : Array(PendingEdit), file : String) : Array(PendingEdit)
+      kept = [] of PendingEdit
+      last_end = 0
+      edits.sort_by! { |edit| {edit.start_index, edit.end_index} }
+      edits.each do |edit|
+        if edit.start_index < last_end
+          skip_edit(edit.result, file, "overlapping fix")
+          next
+        end
+        kept << edit
+        last_end = edit.end_index
+      end
+      kept
+    end
+
+    private def apply_edits(source : String, file : String, edits : Array(PendingEdit)) : String
+      updated = source
+      edits.sort_by! { |edit| -edit.start_index }
+      edits.each do |edit|
+        updated = updated[0...edit.start_index] + edit.replacement + updated[edit.end_index..]
+      end
+      updated
+    end
+
+    private def skip_edit(result : Result, file : String, reason : String) : Nil
+      @io.puts "catalyst: skipped #{result.rule_id} at #{file}:#{result.line} — #{reason}"
+    end
+
+    # # Test seam: apply source edits without writing anything to disk.
+    def rewrite_for_test(source : String, results : Array(Result)) : String
+      rewrite(source, "test.cr", results)
     end
 
     # Returns a parse error message, or nil when `source` parses cleanly.

@@ -48,6 +48,36 @@ module Catalyst
       default
     end
 
+    # # Build a source edit from two AST locations. The end location is
+    # # inclusive, as in `Crystal::ASTNode#end_location`.
+    protected def span_edit(start : Crystal::Location?, finish : Crystal::Location?, replacement : String) : FixEdit?
+      return nil unless start && finish
+
+      FixEdit.new(
+        start.line_number,
+        start.column_number,
+        finish.line_number,
+        finish.column_number,
+        replacement,
+      )
+    end
+
+    # # Source edit for a method-name token only, e.g. `each` in
+    # # `x.keys.each { ... }`. Replacing the name keeps the receiver dot and
+    # # the block intact.
+    protected def name_edit(call : Crystal::Call, replacement : String) : FixEdit?
+      location = call.name_location
+      return nil unless location
+
+      FixEdit.new(
+        location.line_number,
+        location.column_number,
+        location.line_number,
+        location.column_number + call.name.size - 1,
+        replacement,
+      )
+    end
+
     # # Called once per file before AST traversal.
     # # Override to set up per-file state.
     def setup(file_path : String, source : String) : Nil
@@ -153,6 +183,40 @@ module Catalyst
     end
   end
 
+  # # One source replacement described by character positions, not by the
+  # # text to search for. Lines and columns are 1-based, the end column is
+  # # inclusive, and both columns count characters (not bytes), matching
+  # # `Crystal::Location`.
+  ##
+  # # A rule that can prove the exact AST span should emit this instead of
+  # # `fix_replacement`; the runner then applies non-overlapping edits without
+  # # rewriting unrelated text on the same line.
+  struct FixEdit
+    getter start_line : Int32
+    getter start_column : Int32
+    getter end_line : Int32
+    getter end_column : Int32
+    getter replacement : String
+
+    def initialize(
+      @start_line : Int32,
+      @start_column : Int32,
+      @end_line : Int32,
+      @end_column : Int32,
+      @replacement : String,
+    )
+    end
+
+    # # Basic ordering check. The runner additionally verifies the columns
+    # # against the actual source and rejects a span that crosses a line end.
+    def valid? : Bool
+      return false if start_line < 1 || start_column < 1 || end_line < start_line
+      return false if end_line == start_line && end_column < start_column
+
+      true
+    end
+  end
+
   # # Finding produced by a rule. Includes location, message, and suggestion.
   struct Result
     include JSON::Serializable
@@ -174,7 +238,12 @@ module Catalyst
     # # Confidence: low, medium, or high.
     property confidence : String
     # # Optional replacement text for entire line when auto-fixing.
+    # # Kept for rules that have not moved to an AST span yet.
     property fix_replacement : String?
+    # # Optional AST-derived source edit. Takes precedence over
+    # # `fix_replacement`; not part of the JSON/SARIF output.
+    @[JSON::Field(ignore: true)]
+    property fix_edit : FixEdit?
 
     def initialize(
       @rule_id : String,
@@ -186,7 +255,12 @@ module Catalyst
       @suggestion : String? = nil,
       @confidence : String = "medium",
       @fix_replacement : String? = nil,
+      @fix_edit : FixEdit? = nil,
     )
+    end
+
+    def fixable? : Bool
+      !fix_edit.nil? || !fix_replacement.nil?
     end
   end
 

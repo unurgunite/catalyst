@@ -60,8 +60,8 @@ describe "auto_fixable? honesty" do
       next unless code
       results = run_rule(rule, code)
       results.should_not be_empty, "#{rule.id} fires nothing on its positive case"
-      results.any?(&.fix_replacement).should be_true,
-        "#{rule.id} claims auto_fixable? but emits no fix_replacement"
+      results.any?(&.fixable?).should be_true,
+        "#{rule.id} claims auto_fixable? but emits no fix"
     end
   end
 end

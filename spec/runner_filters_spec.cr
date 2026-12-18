@@ -246,3 +246,129 @@ describe Catalyst::Runner do
     end
   end
 end
+
+private def span_result(rule_id : String, edit : Catalyst::FixEdit, line : Int32 = edit.start_line) : Catalyst::Result
+  Catalyst::Result.new(
+    rule_id: rule_id,
+    severity: "warning",
+    message: "test finding",
+    file: "test.cr",
+    line: line,
+    column: edit.start_column,
+    fix_edit: edit,
+  )
+end
+
+private def edit(start_line : Int32, start_column : Int32, end_line : Int32, end_column : Int32, replacement : String) : Catalyst::FixEdit
+  Catalyst::FixEdit.new(start_line, start_column, end_line, end_column, replacement)
+end
+
+class BadFixRule < Catalyst::Rule
+  def id : String
+    "TEST-BAD-FIX"
+  end
+
+  def severity : String
+    "warning"
+  end
+
+  def description : String
+    "Test rule that emits a rewrite which cannot parse"
+  end
+
+  def enabled_by_default? : Bool
+    false
+  end
+
+  def check(node : Crystal::ASTNode, context : Catalyst::Context) : Array(Catalyst::Result)
+    return [] of Catalyst::Result unless node.is_a?(Crystal::Call)
+    return [] of Catalyst::Result unless node.name == "sort"
+    line = node.location.try(&.line_number) || 0
+    text = context.line_text(line)
+    [Catalyst::Result.new(
+      rule_id: id,
+      severity: severity,
+      message: "bad fix",
+      file: context.file,
+      line: line,
+      column: 1,
+      fix_edit: Catalyst::FixEdit.new(line, 1, line, text.size, "("),
+    )]
+  end
+end
+
+describe "span edits" do
+  it "applies two independent edits on one line" do
+    source = "abcdef\n"
+    results = [
+      span_result("TEST-1", edit(1, 2, 1, 2, "B")),
+      span_result("TEST-2", edit(1, 5, 1, 5, "E")),
+    ]
+    runner = Catalyst::Runner.new(full_config, Catalyst::Options.new)
+    runner.rewrite_for_test(source, results).should eq("aBcdEf\n")
+  end
+
+  it "rejects an overlapping edit and reports it" do
+    io = IO::Memory.new
+    runner = Catalyst::Runner.new(full_config, Catalyst::Options.new, io)
+    results = [
+      span_result("TEST-1", edit(1, 2, 1, 4, "X")),
+      span_result("TEST-2", edit(1, 3, 1, 5, "Y")),
+    ]
+
+    runner.rewrite_for_test("abcdef\n", results).should eq("aXef\n")
+    io.to_s.should contain("overlapping fix")
+  end
+
+  it "applies a multi-line edit" do
+    source = "foo\nbar\n"
+    runner = Catalyst::Runner.new(full_config, Catalyst::Options.new)
+    runner.rewrite_for_test(source, [span_result("TEST-1", edit(1, 2, 2, 1, "X"))])
+      .should eq("fXar\n")
+  end
+
+  it "ignores a no-op edit" do
+    source = "abc\n"
+    runner = Catalyst::Runner.new(full_config, Catalyst::Options.new)
+    runner.rewrite_for_test(source, [span_result("TEST-1", edit(1, 1, 1, 3, "abc"))])
+      .should eq(source)
+  end
+
+  it "preserves CRLF line endings" do
+    source = "a\r\nb\r\n"
+    runner = Catalyst::Runner.new(full_config, Catalyst::Options.new)
+    runner.rewrite_for_test(source, [span_result("TEST-1", edit(1, 1, 1, 1, "A"))])
+      .should eq("A\r\nb\r\n")
+  end
+
+  it "rejects an out-of-range span" do
+    io = IO::Memory.new
+    runner = Catalyst::Runner.new(full_config, Catalyst::Options.new, io)
+    runner.rewrite_for_test("abc\n", [span_result("TEST-1", edit(1, 9, 1, 9, "X"))])
+      .should eq("abc\n")
+    io.to_s.should contain("fix span")
+  end
+
+  it "does not write a rewrite that fails to parse" do
+    saved = Catalyst::Rule.all.dup
+    bad = BadFixRule.new
+    Catalyst::Rule.all << bad
+    begin
+      temp_dir do |dir|
+        path = write(dir, "bad_fix.cr", "x = [3, 1].sort.first\n")
+        options = Catalyst::Options.new
+        options.fix = true
+        options.rules = ["TEST-BAD-FIX"]
+        io = IO::Memory.new
+        Catalyst::Runner.new(full_config, options, io).run([path])
+
+        File.read(path).should eq("x = [3, 1].sort.first\n")
+        File.exists?("#{path}.bak").should be_false
+        io.to_s.should contain("result would not parse")
+      end
+    ensure
+      Catalyst::Rule.all.clear
+      Catalyst::Rule.all.concat(saved)
+    end
+  end
+end
