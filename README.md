@@ -12,6 +12,7 @@ Fasterer for Crystal.
     * [Rules](#rules)
     * [Confidence](#confidence)
     * [Type mode](#type-mode)
+    * [Project index](#project-index)
     * [Memory, GC and fibers](#memory-gc-and-fibers)
     * [Development](#development)
     * [License](#license)
@@ -32,6 +33,9 @@ catalyst src/
 
 # Ask the compiler for ambiguous receiver types (experimental, opt-in)
 catalyst --type-mode src/
+
+# Build a syntax-level project index for cross-file facts (experimental)
+catalyst --project src/
 
 # Scan the project root, including vendored lib/, vendor/ and build/ trees
 catalyst --include-deps .
@@ -164,6 +168,14 @@ for the per-rule table and the evidence category behind each value.
 CAT-004). It is off by default and spawns the Crystal compiler only when
 enabled. See [TYPE_MODE.md](TYPE_MODE.md) for the API assessment,
 measurements and why it is not the default.
+
+## Project index
+
+`--project` builds an experimental syntax-level index of the scanned files
+and local relative `require` targets so rules can resolve cross-file facts,
+such as a logger type declared in another file. It is off by default; the
+normal per-file run is unchanged. See [PROJECT_INDEX.md](PROJECT_INDEX.md)
+for what is indexed, measurements, and limitations.
 
 ## Memory, GC and fibers
 
