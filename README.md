@@ -67,8 +67,10 @@ runtime error.
 
 `--fix` never writes a file it cannot re-parse: every rewritten file is
 parsed before it is saved, and any fix whose result would not parse is
-skipped with a diagnostic on STDERR. A finding whose replacement equals the
-original line is treated as a no-op. The original file is copied to
+skipped with a diagnostic on STDERR. Fixes are applied as AST-derived source
+spans, so two findings on one line can both be fixed and text around the
+call is left untouched; a finding whose replacement equals the original text
+is treated as a no-op. The original file is copied to
 `<file>.bak` **before the first** fix and an existing `.bak` is never
 overwritten, so a re-run cannot clobber the only pre-fix copy — delete or
 move the `.bak` yourself once you have reviewed the change. Use `--dry-run`

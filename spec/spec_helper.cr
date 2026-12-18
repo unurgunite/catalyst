@@ -64,6 +64,17 @@ def fix_for(rule : Catalyst::Rule, code : String) : String?
   result.fix_replacement
 end
 
+# Apply every fix emitted by a rule to the source. Used for a line that has
+# two independent AST spans; a legacy whole-line replacement still stops at
+# one edit because the ranges overlap.
+def fix_all_for(rule : Catalyst::Rule, code : String) : String?
+  results = run_rule(rule, code)
+  return nil if results.empty?
+  runner = Catalyst::Runner.new(Catalyst::Config.default, Catalyst::Options.new, IO::Memory.new)
+  updated = runner.rewrite_for_test(code, results)
+  updated == code ? nil : updated
+end
+
 def full_config(rules_yaml : String = "") : Catalyst::Config
   Catalyst::Config.from_yaml("severity: warning\nformat: terminal\nrules:\n#{rules_yaml}ignore: []\npaths: []\n")
 end

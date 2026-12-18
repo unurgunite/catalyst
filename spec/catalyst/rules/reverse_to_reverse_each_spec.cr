@@ -31,6 +31,14 @@ module Catalyst
         end
       end
 
+      describe "#fix_replacement" do
+        it "rewrites reverse.each and leaves a lookalike alone" do
+          fix_all_for(rule, "list = [1, 2]\nlist.reverse.each { |x| x } # reverse.each").should eq(
+            "list = [1, 2]\nlist.reverse_each { |x| x } # reverse.each"
+          )
+        end
+      end
+
       describe "#id" do
         it "returns CAT-007" do
           rule.id.should eq("CAT-007")

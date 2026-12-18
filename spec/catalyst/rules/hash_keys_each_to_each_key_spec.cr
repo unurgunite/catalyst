@@ -62,34 +62,48 @@ module Catalyst
           results.size.should eq(1)
           results.first.confidence.should eq("low")
           results.first.message.should contain("mutates")
-          results.first.fix_replacement.should be_nil
+          results.first.fixable?.should be_false
         end
 
         it "flags mutating blocks as low without a fix ([]=)" do
           results = run_rule(rule, "h = {\"a\" => 1}\nh.keys.each { |k| h[k] = 1 }")
           results.size.should eq(1)
           results.first.confidence.should eq("low")
-          results.first.fix_replacement.should be_nil
+          results.first.fixable?.should be_false
         end
 
         it "flags mutating ivar blocks as low without a fix" do
           results = run_rule(rule, "class C\n  def run\n    @h = {\"a\" => 1}\n    @h.keys.each { |k| @h.clear }\n  end\nend")
           results.size.should eq(1)
           results.first.confidence.should eq("low")
-          results.first.fix_replacement.should be_nil
+          results.first.fixable?.should be_false
         end
 
         it "keeps the fix when another hash is mutated" do
           results = run_rule(rule, "h = {\"a\" => 1}\nh.keys.each { |k| g.delete(k) }")
           results.size.should eq(1)
           results.first.confidence.should eq("high")
-          results.first.fix_replacement.should_not be_nil
+          results.first.fixable?.should be_true
         end
 
         it "keeps the fix for read-only blocks" do
           results = run_rule(rule, "hash = {\"a\" => 1}\nhash.keys.each { |k| k }")
           results.size.should eq(1)
-          results.first.fix_replacement.should_not be_nil
+          results.first.fixable?.should be_true
+        end
+
+        it "rewrites only the real call when a string looks like one" do
+          code = <<-CR
+            h = {"a" => 1}
+            h.keys.each { |k| k }
+            label = ".keys.each"
+            CR
+          expected = <<-CR
+            h = {"a" => 1}
+            h.each_key { |k| k }
+            label = ".keys.each"
+            CR
+          fix_all_for(rule, code).should eq(expected)
         end
       end
 

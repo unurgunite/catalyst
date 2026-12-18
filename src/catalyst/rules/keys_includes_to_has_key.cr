@@ -33,16 +33,26 @@ module Catalyst
           column: col,
           suggestion: "Replace `keys.includes?` with `has_key?`",
           confidence: "high",
-          fix_replacement: fix_for(context.line_text(line))
+          fix_edit: keys_includes_edit(call)
         )]
       end
 
-      # # `h.keys.includes?(k)` and `h.has_key?(k)` answer the same question and
-      # # `keys` allocates a copy of the key set first, so the rewrite is exact.
-      # # The line is only fixed when exactly one `keys.includes?` appears in
-      # # code, since a second one cannot be told apart from outside a string.
-      private def fix_for(line_text : String) : String?
-        sub_code_once(line_text, ".keys.includes?", ".has_key?")
+      # # Replace `keys.includes?` from the `keys` token through the
+      # # `includes?` token. The AST identifies the exact call even when the
+      # # line contains a second one or a similar string.
+      private def keys_includes_edit(call : Crystal::Call) : FixEdit?
+        target = call.obj.as?(Crystal::Call)
+        start = target.try(&.name_location)
+        finish = call.name_location
+        return nil unless start && finish
+
+        FixEdit.new(
+          start.line_number,
+          start.column_number,
+          finish.line_number,
+          finish.column_number + call.name.size - 1,
+          "has_key?",
+        )
       end
 
       private def keys_includes_call(node : Crystal::ASTNode) : Crystal::Call?

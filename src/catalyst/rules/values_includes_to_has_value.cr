@@ -33,16 +33,26 @@ module Catalyst
           column: col,
           suggestion: "Replace `values.includes?` with `has_value?`",
           confidence: "high",
-          fix_replacement: fix_for(context.line_text(line))
+          fix_edit: values_includes_edit(call)
         )]
       end
 
-      # # `h.values.includes?(v)` and `h.has_value?(v)` answer the same question
-      # # and `values` allocates a copy of the value set first, so the rewrite is
-      # # exact. The line is only fixed when exactly one `values.includes?`
-      # # appears in code.
-      private def fix_for(line_text : String) : String?
-        sub_code_once(line_text, ".values.includes?", ".has_value?")
+      # # Replace `values.includes?` from the `values` token through the
+      # # `includes?` token, leaving a second call on the same line for its own
+      # # finding.
+      private def values_includes_edit(call : Crystal::Call) : FixEdit?
+        target = call.obj.as?(Crystal::Call)
+        start = target.try(&.name_location)
+        finish = call.name_location
+        return nil unless start && finish
+
+        FixEdit.new(
+          start.line_number,
+          start.column_number,
+          finish.line_number,
+          finish.column_number + call.name.size - 1,
+          "has_value?",
+        )
       end
 
       private def values_includes_call(node : Crystal::ASTNode) : Crystal::Call?

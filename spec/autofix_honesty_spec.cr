@@ -1,8 +1,9 @@
 require "./spec_helper"
 
-# Every rule advertising `auto_fixable?` must emit at least one
-# `fix_replacement` on a representative positive case — otherwise `--fix`
-# silently does nothing while `--list-rules` claims the rule is fixable.
+# Every rule advertising `auto_fixable?` must emit at least one fix
+# (`fix_edit` or legacy `fix_replacement`) on a representative positive
+# case — otherwise `--fix` silently does nothing while `--list-rules`
+# claims the rule is fixable.
 POSITIVE_CASES = {
   "CAT-001" => "x.sort.first",
   "CAT-002" => "[1, 2].map { |x| x * 2 }.sum",
@@ -62,6 +63,19 @@ describe "auto_fixable? honesty" do
       results.should_not be_empty, "#{rule.id} fires nothing on its positive case"
       results.any?(&.fixable?).should be_true,
         "#{rule.id} claims auto_fixable? but emits no fix"
+    end
+  end
+
+  it "a second pass finds nothing left to fix" do
+    Catalyst::Rule.all.each do |rule|
+      next unless rule.auto_fixable?
+      code = POSITIVE_CASES[rule.id]?
+      next unless code
+      fixed = fix_all_for(rule, code)
+      fixed.should_not be_nil, "#{rule.id} produced no fixed source"
+      next unless fixed
+      run_rule(rule, fixed).any?(&.fixable?).should be_false,
+        "#{rule.id} still offers a fix after its own fix:\n#{fixed}"
     end
   end
 end

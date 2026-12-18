@@ -45,8 +45,10 @@ module Catalyst
           fix_for(rule, %(log("h.values.includes?(v)"))).should be_nil
         end
 
-        it "declines a line with two occurrences" do
-          fix_for(rule, "a.values.includes?(x) && b.values.includes?(y)").should be_nil
+        it "fixes each AST span on a line with two occurrences" do
+          fix_all_for(rule, "a.values.includes?(x) && b.values.includes?(y)").should eq(
+            "a.has_value?(x) && b.has_value?(y)"
+          )
         end
       end
 
