@@ -209,9 +209,11 @@ module Catalyst
     getter lines : Array(String)
     # # Optional compiler-backed type provider (nil in the default fast mode).
     property type_mode : TypeMode? = nil
+    # # Optional project-wide syntax index (nil in the default per-file mode).
+    property project_index : ProjectIndex? = nil
 
     def initialize(@file : String, @source : String, lines : Array(String)? = nil,
-                   @type_mode : TypeMode? = nil)
+                   @type_mode : TypeMode? = nil, @project_index : ProjectIndex? = nil)
       @lines = lines || @source.lines
     end
 

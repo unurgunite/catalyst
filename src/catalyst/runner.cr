@@ -6,6 +6,7 @@ module Catalyst
   class Runner
     @rules : Array(Rule)
     @type_mode : TypeMode? = nil
+    @project_index : ProjectIndex? = nil
     # # Number of files that could not be read or parsed on the last run.
     # # Non-zero means the result set may be incomplete, so `--ci` must not
     # # report success on it.
@@ -23,6 +24,7 @@ module Catalyst
       @errors = 0
       effective_paths = paths.empty? ? @config.paths : paths
       files = collect_files(effective_paths)
+      @project_index = ProjectIndex.build(files) if @options.project?
       results = [] of Result
       sources = {} of String => Array(String)
 
@@ -42,18 +44,20 @@ module Catalyst
       source = File.read(file)
       lines = source.lines
       sources[file] = lines
-      parse_file(file, source, lines)
+      ast = @project_index.try(&.ast_for(file))
+      parse_file(file, source, lines, ast)
     rescue ex : Crystal::SyntaxException
       report_error("parse error in #{file}", ex.message)
     rescue ex : File::Error | IO::Error
       report_error("cannot read #{file}", ex.message)
     end
 
-    private def parse_file(file : String, source : String, lines : Array(String)) : Array(Result)
+    private def parse_file(file : String, source : String, lines : Array(String),
+                           ast : Crystal::ASTNode? = nil) : Array(Result)
       @rules.each(&.setup(file, source))
-      context = Context.new(file, source, lines, @type_mode)
+      context = Context.new(file, source, lines, @type_mode, @project_index)
       visitor = Visitors::FileVisitor.new(@rules, context)
-      Crystal::Parser.new(source).parse.accept(visitor)
+      (ast || Crystal::Parser.new(source).parse).accept(visitor)
       visitor.results
     end
 

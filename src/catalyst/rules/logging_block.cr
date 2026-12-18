@@ -64,7 +64,7 @@ module Catalyst
         return [] of Result unless LOG_LEVELS.includes?(node.name)
         return [] of Result unless node.args.first?.is_a?(Crystal::StringInterpolation)
         return [] of Result unless node.block.nil?
-        return [] of Result unless block_overload?(node)
+        return [] of Result unless block_overload?(node, context)
 
         [build_result(node, context)]
       end
@@ -73,20 +73,21 @@ module Catalyst
       # # that declares the same method with a block. A call with no receiver
       # # (`info("...")`) is checked against this file's methods only, so a
       # # top-level script that defines neither stays silent.
-      private def block_overload?(node : Crystal::Call) : Bool
+      private def block_overload?(node : Crystal::Call, context : Context) : Bool
         receiver = node.obj
-        return takes_block?(node.name, nil) if receiver.nil?
+        project = context.project_index
+        return takes_block?(node.name, nil, project) if receiver.nil?
         names = receiver_names(receiver)
         return false unless names
         # `::Log` is unambiguous: it escapes the enclosing scopes.
         return true if names.first? == "::Log"
-        owner = resolve(names)
-        # A type this file declares is judged by its own block overload, so
-        # one type's block-taking `info` does not vouch for another's.
-        return takes_block?(node.name, owner) if owner
-        # Not declared here: the only logger we can vouch for is the stdlib
-        # one, reached either bare or through `Log.for(...)`.
-        stdlib_log?(names)
+        owner = resolve(names, project)
+        # A type this file or the project declares is judged by its own block
+        # overload, so one type's block-taking `info` does not vouch for another's.
+        return takes_block?(node.name, owner, project) if owner
+        # Not declared here or in the project: the only logger we can vouch
+        # for is the stdlib one, reached either bare or through `Log.for(...)`.
+        stdlib_log?(names, project)
       end
 
       # # `Log` reached with no declaration in this file. That is the stdlib
@@ -94,8 +95,9 @@ module Catalyst
       # # defines `MyApp::Log` elsewhere looks identical here, and suggesting
       # # a block form for it does not compile. Silently leaving those alone
       # # is the only answer that cannot break a build.
-      private def stdlib_log?(names : Array(String)) : Bool
+      private def stdlib_log?(names : Array(String), project : ProjectIndex?) : Bool
         return false unless names.size == 1 && names.first == LOG_PATH
+        return false if project && project.declared_type?(LOG_PATH)
         @requires_stdlib_log
       end
 
@@ -119,31 +121,34 @@ module Catalyst
 
       # # A fully qualified name, looked up from the innermost enclosing type
       # # outwards: `Log.info` inside `module App` tries `App::Log` first.
-      private def resolve(names : Array(String)) : String?
+      private def resolve(names : Array(String), project : ProjectIndex?) : String?
         name = names.first?
         return nil unless name
         return name if name.starts_with?("::")
         @type_stack.reverse_each do |scope|
           candidate = "#{scope}::#{name}"
-          return candidate if declared_type?(candidate)
+          return candidate if declared_type?(candidate, project)
         end
-        # Only a type declared in this file can be resolved from here; a
+        # Only a type declared here or in the project can be resolved; a
         # bare `Log` with no declaration is left to the stdlib check.
-        declared_type?(name) ? name : nil
+        declared_type?(name, project) ? name : nil
       end
 
-      private def declared_type?(name : String) : Bool
-        @declared.includes?(name) || @declared.includes?(name.lchop("::"))
+      private def declared_type?(name : String, project : ProjectIndex?) : Bool
+        return true if @declared.includes?(name) || @declared.includes?(name.lchop("::"))
+        project ? project.declared_type?(name) : false
       end
 
       # # True when `owner` declares `method_name` with a block. A nil
       # # owner means "this file, any type", used for receiverless calls.
-      private def takes_block?(method_name : String, owner : String?) : Bool
+      private def takes_block?(method_name : String, owner : String?, project : ProjectIndex?) : Bool
         return false if owner == "::Log"
-        @blocks_by_owner.any? do |declaring_owner, names|
+        same_file = @blocks_by_owner.any? do |declaring_owner, names|
           next false unless names.includes?(method_name)
           owner.nil? || declaring_owner == owner
         end
+        return true if same_file
+        project ? project.takes_block?(method_name, owner) : false
       end
 
       private def build_result(node : Crystal::Call, context : Context) : Result
