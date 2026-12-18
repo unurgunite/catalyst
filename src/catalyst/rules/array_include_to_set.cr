@@ -17,8 +17,9 @@ module Catalyst
     class ArrayIncludeToSet < Rule
       include LoopTracking
       @loop_depth : Int32 = 0
-      # # Local variable names assigned from array literals (name -> size).
-      @array_sizes = {} of String => Int32
+      # # Local bindings per Def/Block, so same-named locals in two methods
+      # # or a block argument shadowing an outer array are not confused.
+      @scope = LocalScope.new
 
       def id : String
         "CAT-004"
@@ -34,12 +35,13 @@ module Catalyst
 
       def setup(file_path : String, source : String) : Nil
         super
-        @array_sizes.clear
+        @scope = LocalScope.new
       end
 
       # # Check if node is an `includes?` call with exactly one argument.
       def check(node : Crystal::ASTNode, context : Context) : Array(Result)
-        track_assign(node)
+        @scope.enter(node)
+        @scope.assign(node)
         # Depth must be accurate for this node, so the loop opener is counted
         # before the check. Counting after left `includes?` inside a loop
         # looking like top-level code.
@@ -49,6 +51,7 @@ module Catalyst
 
       def end_visit(node : Crystal::ASTNode) : Nil
         track_leave(node)
+        @scope.leave(node)
       end
 
       private def check_includes(node : Crystal::ASTNode, context : Context) : Array(Result)
@@ -107,11 +110,15 @@ module Catalyst
       private def array_receiver_size(node : Crystal::ASTNode) : Int32?
         if node.is_a?(Crystal::ArrayLiteral)
           plain_array_size(node)
-        elsif node.is_a?(Crystal::Var) ||
-              node.is_a?(Crystal::InstanceVar) ||
-              node.is_a?(Crystal::ClassVar)
-          @array_sizes[node.name]?
+        elsif binding = @scope.binding_for(node)
+          array_literal_size(binding.value)
         end
+      end
+
+      # # Size when `value` is an array literal, else nil.
+      private def array_literal_size(value : Crystal::ASTNode) : Int32?
+        literal = unwrap(value)
+        literal.is_a?(Crystal::ArrayLiteral) ? plain_array_size(literal) : nil
       end
 
       # # Size of an unnamed array literal (`Array{...}` counts), else nil.
@@ -128,46 +135,6 @@ module Catalyst
           node.expressions.first
         else
           node
-        end
-      end
-
-      # # Remember variables assigned from array literals; forget variables
-      # # assigned anything else (e.g. reassigned to a `Set`).
-      private def track_assign(node : Crystal::ASTNode) : Nil
-        assignment = assignment_parts(node)
-        return unless assignment
-
-        target, value = assignment
-        name = assign_name(target)
-        return unless name
-
-        size = array_literal_size(value)
-        if size
-          @array_sizes[name] = size
-        else
-          @array_sizes.delete(name)
-        end
-      end
-
-      # # Target and value of an assignment, or nil for any other node.
-      private def assignment_parts(node : Crystal::ASTNode) : {Crystal::ASTNode, Crystal::ASTNode}?
-        case node
-        when Crystal::Assign   then {node.target, node.value}
-        when Crystal::OpAssign then {node.target, node.value}
-        end
-      end
-
-      # # Size when `value` is an array literal, else nil.
-      private def array_literal_size(value : Crystal::ASTNode) : Int32?
-        literal = unwrap(value)
-        literal.is_a?(Crystal::ArrayLiteral) ? plain_array_size(literal) : nil
-      end
-
-      # # The variable an assignment targets, or nil for slices and calls.
-      private def assign_name(target : Crystal::ASTNode) : String?
-        case target
-        when Crystal::Var, Crystal::InstanceVar, Crystal::ClassVar
-          target.name
         end
       end
 
