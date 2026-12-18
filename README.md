@@ -29,6 +29,9 @@ crystal build src/catalyst.cr --release -o bin/catalyst
 # Scan a directory recursively
 catalyst src/
 
+# Scan the project root, including vendored lib/, vendor/ and build/ trees
+catalyst --include-deps .
+
 # Scan specific files
 catalyst src/app.cr src/lib.cr
 
@@ -95,11 +98,15 @@ paths:
   - src/
 ```
 
-`lib/**` keeps vendored shards out of the report: on real projects they
-accounted for the large majority of findings, and none of them are yours to
-fix. `**/*_spec.cr` does the same for test files — a spec that opens a
-socket on purpose is usually not a leak — though that one is a judgment
-call, so it is opt-in rather than built in.
+Directory scans skip files under top-level `lib/`, `vendor/` and `build/`
+by default: on real projects vendored shards accounted for the large
+majority of findings, and none of them are yours to fix. Name a file
+explicitly to analyze it anyway, or pass `--include-deps` to include the
+vendored trees. `ignore` still applies on top of these defaults.
+
+`**/*_spec.cr` does the same for test files — a spec that opens a socket on
+purpose is usually not a leak — though that one is a judgment call, so it is
+opt-in rather than built in.
 
 ## Rules
 

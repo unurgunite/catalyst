@@ -61,6 +61,11 @@ module Catalyst
       @io.puts "catalyst: #{what}: #{message}"
     end
 
+    # # Top-level directories treated as vendored dependencies. They are
+    # # skipped when a directory argument is scanned unless `--include-deps`
+    # # is set, so a project-root run does not report code nobody owns.
+    DEFAULT_EXCLUDED_DIRS = {"lib", "vendor", "build"}
+
     # # Apply the post-analysis pipeline: severity, suppression, baseline, fixes.
     private def finish(results : Array(Result), sources : Hash(String, Array(String))) : Array(Result)
       apply_severity_overrides(results)
@@ -337,7 +342,10 @@ module Catalyst
     private def expand_path(path : String, files : Array(String)) : Nil
       normalized = path.gsub("\\", "/")
       if File.directory?(normalized)
-        Dir.glob("#{normalized}/**/*.cr").each { |file| files << file }
+        Dir.glob("#{normalized}/**/*.cr").each do |file|
+          next if default_excluded?(file, normalized)
+          files << file
+        end
       elsif File.file?(normalized) && normalized.ends_with?(".cr")
         files << normalized
       else
@@ -349,7 +357,24 @@ module Catalyst
     end
 
     private def ignored?(file : String) : Bool
-      @config.ignore.any? { |pattern| File.match?(pattern.gsub("\\", "/"), file) }
+      normalized = file.gsub("\\", "/")
+      @config.ignore.any? { |pattern| File.match?(pattern.gsub("\\", "/"), normalized) }
+    end
+
+    # # A directory scan skips a vendored dependency unless the caller asked
+    # # for it. An explicit file argument is always analyzed: naming the file
+    # # is a stronger request than naming its parent directory.
+    private def default_excluded?(file : String, root : String) : Bool
+      return false if @options.include_deps?
+      relative_to(file, root).split('/').any? { |segment| DEFAULT_EXCLUDED_DIRS.includes?(segment) }
+    end
+
+    private def relative_to(file : String, root : String) : String
+      normalized_file = file.gsub("\\", "/")
+      normalized_root = root.gsub("\\", "/")
+      normalized_root = normalized_root[0...-1] if normalized_root.ends_with?("/") && normalized_root.size > 1
+      prefix = "#{normalized_root}/"
+      normalized_file.starts_with?(prefix) ? normalized_file[prefix.size..] : normalized_file
     end
 
     # # Build the active rule list from defaults, CLI allow/deny lists and

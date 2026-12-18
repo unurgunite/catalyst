@@ -372,3 +372,73 @@ describe "span edits" do
     end
   end
 end
+
+describe "scan roots" do
+  it "skips vendored directories by default" do
+    temp_dir do |dir|
+      ["src/a.cr", "lib/dep/b.cr", "vendor/c.cr", "build/d.cr"].each do |name|
+        path = File.join(dir, name)
+        Dir.mkdir_p(File.dirname(path))
+        File.write(path, "x = [3, 1].sort.first\n")
+      end
+      runner = Catalyst::Runner.new(full_config, Catalyst::Options.new)
+      files = runner.collect_files_for_test([dir])
+      files.size.should eq(1)
+      files.first.gsub("\\", "/").ends_with?("src/a.cr").should be_true
+    end
+  end
+
+  it "includes vendored directories with --include-deps" do
+    temp_dir do |dir|
+      ["src/a.cr", "lib/dep/b.cr", "vendor/c.cr", "build/d.cr"].each do |name|
+        path = File.join(dir, name)
+        Dir.mkdir_p(File.dirname(path))
+        File.write(path, "x = [3, 1].sort.first\n")
+      end
+      options = Catalyst::Options.new
+      options.include_deps = true
+      runner = Catalyst::Runner.new(full_config, options)
+      runner.collect_files_for_test([dir]).size.should eq(4)
+    end
+  end
+
+  it "still analyzes an explicitly named file under lib" do
+    temp_dir do |dir|
+      path = File.join(dir, "lib", "dep.cr")
+      Dir.mkdir_p(File.dirname(path))
+      File.write(path, "x = [3, 1].sort.first\n")
+      runner = Catalyst::Runner.new(full_config, Catalyst::Options.new)
+      runner.collect_files_for_test([path]).size.should eq(1)
+    end
+  end
+
+  it "keeps config ignore patterns working" do
+    temp_dir do |dir|
+      path = File.join(dir, "generated", "a.cr")
+      Dir.mkdir_p(File.dirname(path))
+      File.write(path, "x = [3, 1].sort.first\n")
+      config = Catalyst::Config.from_yaml(<<-YAML)
+        severity: warning
+        format: terminal
+        rules: {}
+        ignore: ["**/generated/**"]
+        paths: []
+        YAML
+      runner = Catalyst::Runner.new(config, Catalyst::Options.new)
+      runner.collect_files_for_test([dir]).should be_empty
+    end
+  end
+
+  it "normalizes Windows-style separators in a directory argument" do
+    temp_dir do |dir|
+      path = File.join(dir, "src", "a.cr")
+      Dir.mkdir_p(File.dirname(path))
+      File.write(path, "x = [3, 1].sort.first\n")
+      windows_dir = dir.gsub("/", "\\")
+      runner = Catalyst::Runner.new(full_config, Catalyst::Options.new)
+      files = runner.collect_files_for_test([windows_dir])
+      files.size.should eq(1)
+      files.first.should contain("a.cr")
+    end
+  end
+end
