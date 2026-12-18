@@ -18,6 +18,15 @@ module Catalyst
           assert_no_finding(rule, "args.shift")
         end
 
+        it "ignores ARGV.shift inside a CLI loop" do
+          code = <<-CRYSTAL
+            while arg = ARGV.shift
+              rest = ARGV.shift
+            end
+            CRYSTAL
+          assert_no_finding(rule, code)
+        end
+
         it "ignores .unshift outside loops" do
           assert_no_finding(rule, "[1, 2, 3].unshift(0)")
         end
