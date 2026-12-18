@@ -30,7 +30,10 @@ module Catalyst
         replacement = call.name == "first" ? "min" : "max"
         line = call.location.try(&.line_number) || 0
         col = call.name_location.try(&.column_number) || 0
-        fix = build_fix(call, target_of(call), context.line_text(line), replacement)
+        fix = span_edit(target_of(call).try(&.name_location), call.end_location, replacement)
+        # A multi-line chain still reports, but replacing its newline with a
+        # bare `min` would need a more deliberate edit.
+        fix = nil if fix && fix.start_line != fix.end_line
 
         [Result.new(
           rule_id: id,
@@ -41,29 +44,8 @@ module Catalyst
           column: col,
           suggestion: "Replace `sort.#{call.name}` with `#{replacement}`",
           confidence: "high",
-          fix_replacement: fix,
+          fix_edit: fix,
         )]
-      end
-
-      # # Rewrite only the `sort.first`/`sort.last` span located by the AST.
-      # # A textual search would match inside a longer identifier (`unsort`)
-      # # or a regex literal (`/sort.first/`); if the span is not exactly the
-      # # expected call, decline the fix instead of guessing.
-      private def build_fix(call : Crystal::Call, target : Crystal::Call?, line_text : String, replacement : String) : String?
-        return nil unless target
-        location = call.location
-        end_location = call.end_location
-        name_location = target.name_location
-        return nil unless location && end_location && name_location
-        line = location.line_number
-        return nil unless name_location.line_number == line && end_location.line_number == line
-        start_col = name_location.column_number
-        end_col = end_location.column_number
-        return nil unless start_col >= 1 && end_col >= start_col && end_col <= line_text.size
-        span = line_text[start_col - 1, end_col - start_col + 1]
-        return nil unless span == "sort.#{call.name}"
-        tail = line_text[end_col..]? || ""
-        line_text[0, start_col - 1] + replacement + tail
       end
 
       private def target_of(call : Crystal::Call) : Crystal::Call?
