@@ -46,9 +46,33 @@ def write(dir : String, name : String, content : String) : String
   path
 end
 
-# Exercise a rule's public fix output; the masking helper stays protected.
+# Exercise a rule's public fix output. Span edits are applied to the
+# reported line so existing single-line expectations stay readable; a
+# multi-line edit is covered by Runner specs instead.
 def fix_for(rule : Catalyst::Rule, code : String) : String?
-  run_rule(rule, code).first?.try(&.fix_replacement)
+  result = run_rule(rule, code).first?
+  return nil unless result
+  if edit = result.fix_edit
+    return nil unless edit.start_line == edit.end_line
+    lines = code.lines
+    line = lines[edit.start_line - 1]?
+    return nil unless line
+    start_index = edit.start_column - 1
+    end_index = edit.end_column
+    return line[0...start_index] + edit.replacement + line[end_index..]
+  end
+  result.fix_replacement
+end
+
+# Apply every fix emitted by a rule to the source. Used for a line that has
+# two independent AST spans; a legacy whole-line replacement still stops at
+# one edit because the ranges overlap.
+def fix_all_for(rule : Catalyst::Rule, code : String) : String?
+  results = run_rule(rule, code)
+  return nil if results.empty?
+  runner = Catalyst::Runner.new(Catalyst::Config.default, Catalyst::Options.new, IO::Memory.new)
+  updated = runner.rewrite_for_test(code, results)
+  updated == code ? nil : updated
 end
 
 def full_config(rules_yaml : String = "") : Catalyst::Config

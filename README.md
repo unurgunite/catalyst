@@ -10,6 +10,7 @@ Fasterer for Crystal.
     * [Usage](#usage)
     * [Configuration](#configuration)
     * [Rules](#rules)
+    * [Confidence](#confidence)
     * [Memory, GC and fibers](#memory-gc-and-fibers)
     * [Development](#development)
     * [License](#license)
@@ -27,6 +28,9 @@ crystal build src/catalyst.cr --release -o bin/catalyst
 ```bash
 # Scan a directory recursively
 catalyst src/
+
+# Scan the project root, including vendored lib/, vendor/ and build/ trees
+catalyst --include-deps .
 
 # Scan specific files
 catalyst src/app.cr src/lib.cr
@@ -66,8 +70,10 @@ runtime error.
 
 `--fix` never writes a file it cannot re-parse: every rewritten file is
 parsed before it is saved, and any fix whose result would not parse is
-skipped with a diagnostic on STDERR. A finding whose replacement equals the
-original line is treated as a no-op. The original file is copied to
+skipped with a diagnostic on STDERR. Fixes are applied as AST-derived source
+spans, so two findings on one line can both be fixed and text around the
+call is left untouched; a finding whose replacement equals the original text
+is treated as a no-op. The original file is copied to
 `<file>.bak` **before the first** fix and an existing `.bak` is never
 overwritten, so a re-run cannot clobber the only pre-fix copy — delete or
 move the `.bak` yourself once you have reviewed the change. Use `--dry-run`
@@ -94,11 +100,15 @@ paths:
   - src/
 ```
 
-`lib/**` keeps vendored shards out of the report: on real projects they
-accounted for the large majority of findings, and none of them are yours to
-fix. `**/*_spec.cr` does the same for test files — a spec that opens a
-socket on purpose is usually not a leak — though that one is a judgment
-call, so it is opt-in rather than built in.
+Directory scans skip files under top-level `lib/`, `vendor/` and `build/`
+by default: on real projects vendored shards accounted for the large
+majority of findings, and none of them are yours to fix. Name a file
+explicitly to analyze it anyway, or pass `--include-deps` to include the
+vendored trees. `ignore` still applies on top of these defaults.
+
+`**/*_spec.cr` does the same for test files — a spec that opens a socket on
+purpose is usually not a leak — though that one is a judgment call, so it is
+opt-in rather than built in.
 
 ## Rules
 
@@ -135,10 +145,20 @@ Quick reference:
 catalyst --list-rules
 ```
 
+## Confidence
+
+Each finding carries a `low`, `medium`, or `high` confidence label. It is a
+statement about the evidence, not a probability: `high` is an exact
+AST/source shape, `medium` is a local same-file heuristic, and `low` is a
+shape with a common correct alternative. See [CONFIDENCE.md](CONFIDENCE.md)
+for the per-rule table and the evidence category behind each value.
+
 ## Memory, GC and fibers
 
 Static rules can point at likely memory costs, but they cannot measure a
-service's RSS. See [MEMORY.md](MEMORY.md) for practical notes on peak RSS and
+service's RSS. [RETENTION.md](RETENTION.md) records why the cache, queue,
+retention and backpressure candidates stay undecided and why none is a
+default rule. See [MEMORY.md](MEMORY.md) for practical notes on peak RSS and
 `GC_PRINT_STATS`, libgc heap variables (`GC_INITIAL_HEAP_SIZE`,
 `GC_MAXIMUM_HEAP_SIZE`), fiber stack reservations, and the memory pressure
 behind CAT-010, CAT-014, CAT-020, CAT-038, CAT-051 and CAT-054.

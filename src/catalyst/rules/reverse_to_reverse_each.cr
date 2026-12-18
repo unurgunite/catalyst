@@ -28,7 +28,7 @@ module Catalyst
 
         line = call.location.try(&.line_number) || 0
         col = call.name_location.try(&.column_number) || 0
-        fix = sub_code(context.line_text(line), ".reverse.each", ".reverse_each")
+        fix = reverse_each_edit(call)
 
         [Result.new(
           rule_id: id,
@@ -39,8 +39,25 @@ module Catalyst
           column: col,
           suggestion: "Replace `reverse.each` with `reverse_each`",
           confidence: "high",
-          fix_replacement: fix,
+          fix_edit: fix,
         )]
+      end
+
+      # # Replace `reverse.each` from the `reverse` token through the `each`
+      # # token; the receiver dot and any block stay in place.
+      private def reverse_each_edit(call : Crystal::Call) : FixEdit?
+        target = call.obj.as?(Crystal::Call)
+        start = target.try(&.name_location)
+        finish = call.name_location
+        return nil unless start && finish
+
+        FixEdit.new(
+          start.line_number,
+          start.column_number,
+          finish.line_number,
+          finish.column_number + call.name.size - 1,
+          "reverse_each",
+        )
       end
 
       # # If node is `reverse.each`, return the outer call node.

@@ -64,7 +64,7 @@ module Catalyst
         if mutating_block?(call)
           mutating_result(context, line, col)
         else
-          plain_result(context, line, col)
+          plain_result(call, context, line, col)
         end
       end
 
@@ -93,7 +93,7 @@ module Catalyst
         )
       end
 
-      private def plain_result(context : Context, line : Int32, col : Int32) : Result
+      private def plain_result(call : Crystal::Call, context : Context, line : Int32, col : Int32) : Result
         Result.new(
           rule_id: id,
           severity: severity,
@@ -103,7 +103,24 @@ module Catalyst
           column: col,
           suggestion: "Replace `keys.each` with `each_key`",
           confidence: "high",
-          fix_replacement: sub_code(context.line_text(line), ".keys.each", ".each_key"),
+          fix_edit: keys_each_edit(call),
+        )
+      end
+
+      # # Replace `keys.each` from the `keys` token through the `each` token,
+      # # leaving the receiver dot and the block untouched.
+      private def keys_each_edit(call : Crystal::Call) : FixEdit?
+        keys = call.obj.as?(Crystal::Call)
+        start = keys.try(&.name_location)
+        finish = call.name_location
+        return nil unless start && finish
+
+        FixEdit.new(
+          start.line_number,
+          start.column_number,
+          finish.line_number,
+          finish.column_number + call.name.size - 1,
+          "each_key",
         )
       end
 

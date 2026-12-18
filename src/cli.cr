@@ -27,6 +27,7 @@ module Catalyst
           parser.on("--ci", "CI mode — exit code 1 on findings at or above --severity") { options.ci = true }
           parser.on("--rules RULES", "Comma-separated rule IDs to enable") { |v| options.rules = v.split(",") }
           parser.on("--ignore RULES", "Comma-separated rule IDs to disable") { |v| options.ignore = v.split(",") }
+          parser.on("--include-deps", "Include vendored lib/, vendor/ and build/ files") { options.include_deps = true }
           parser.on("--baseline PATH", "Report only findings absent from baseline file") { |v| options.baseline = v }
           parser.on("--update-baseline PATH", "Write current findings as baseline, then report only new ones") { |v| options.update_baseline = v }
           parser.on("--list-rules", "List all available rules and exit") { options.list_rules = true }
@@ -205,6 +206,8 @@ module Catalyst
     property rules : Array(String)? = nil
     # # Comma-separated rule IDs to disable (optional).
     property ignore : Array(String)? = nil
+    # # Include vendored dependencies under lib/, vendor/ and build/.
+    property? include_deps : Bool = false
     # # Baseline file path: report only findings absent from it.
     property baseline : String? = nil
     # # Baseline file path to (re)write from current findings.

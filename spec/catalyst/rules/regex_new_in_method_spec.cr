@@ -19,8 +19,8 @@ module Catalyst
         end
 
         # There is no value to hoist when the pattern is computed, so the
-        # suggestion would be inapplicable. This is the shape in catalyst's
-        # own `sub_code`, where the pattern is a parameter.
+        # suggestion would be inapplicable. This is the shape of a helper
+        # method that takes the pattern as a parameter.
         it "ignores a dynamic pattern" do
           assert_no_finding(rule, "def foo(p)\n  Regex.new(p)\nend")
         end
@@ -31,6 +31,27 @@ module Catalyst
 
         it "ignores non-Regex calls" do
           assert_no_finding(rule, "Foo.new(\"bar\")")
+        end
+      end
+
+      describe "#fix_replacement" do
+        it "hoists a standalone call in a constant scope" do
+          fix_all_for(rule, "class Foo\n  Regex.new(\"ab\")\nend").should eq(
+            "class Foo\n  AB = Regex.new(\"ab\")\nend"
+          )
+        end
+
+        it "declines a call assigned to a local" do
+          fix_for(rule, %q(x = Regex.new("ab"))).should be_nil
+        end
+
+        it "declines a call inside a method" do
+          code = <<-CR
+            def foo
+              Regex.new("ab")
+            end
+            CR
+          fix_for(rule, code).should be_nil
         end
       end
 

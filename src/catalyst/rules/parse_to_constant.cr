@@ -97,7 +97,7 @@ module Catalyst
       private def advice(call : String) : {String, String, String}
         {"Hoist `#{call}` out of loop to a constant",
          "Pre-parse the value into a constant outside the loop",
-         "high"}
+         "medium"}
       end
 
       # # True when nothing in the argument list is rebound by the loop.

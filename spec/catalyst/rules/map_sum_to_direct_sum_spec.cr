@@ -78,6 +78,16 @@ module Catalyst
             "b { arr.sum { |x| x * 2 } }"
           )
         end
+
+        it "leaves a multi-line chain alone" do
+          fix_for(rule, "[1, 2].map do |x|\n  x * 2\nend.sum").should be_nil
+        end
+
+        it "keeps a lookalike call on the same line" do
+          fix_all_for(rule, "x = a.map { |n| n }.sum + b.map { |n| n }.sum").should eq(
+            "x = a.sum { |n| n } + b.sum { |n| n }"
+          )
+        end
       end
     end
   end

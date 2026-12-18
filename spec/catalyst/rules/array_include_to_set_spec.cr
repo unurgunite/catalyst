@@ -83,6 +83,52 @@ module Catalyst
           assert_finding(rule, "list = [1, 2, 3, 4, 5, 6, 7, 8, 9]\nitems.each { |i| list.includes?(i) }")
         end
 
+        it "keeps same-named locals in different methods apart" do
+          code = <<-CR
+            def one
+              list = [1, 2, 3]
+              items.each { |i| list.includes?(i) }
+            end
+
+            def two
+              list = Set{1, 2, 3}
+              items.each { |i| list.includes?(i) }
+            end
+            CR
+          results = run_rule(rule, code)
+          results.size.should eq(1)
+        end
+
+        it "ignores a method parameter shadowing an array local" do
+          code = <<-CR
+            list = [1, 2, 3]
+            def f(list)
+              items.each { |i| list.includes?(i) }
+            end
+            CR
+          assert_no_finding(rule, code)
+        end
+
+        it "ignores a block argument shadowing an outer array" do
+          code = <<-CR
+            list = [1, 2, 3]
+            items.each { |list| list.includes?(1) }
+            CR
+          assert_no_finding(rule, code)
+        end
+
+        it "tracks an outer array through a nested block" do
+          code = <<-CR
+            def f
+              list = [1, 2, 3]
+              items.each do |i|
+                inner.each { |j| list.includes?(j) }
+              end
+            end
+            CR
+          assert_finding(rule, code)
+        end
+
         it "ignores methods other than includes?" do
           assert_no_finding(rule, "ary = [1, 2]\nary.include?(x)")
         end

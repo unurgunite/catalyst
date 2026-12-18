@@ -36,7 +36,7 @@ module Catalyst
           column: call.name_location.try(&.column_number) || 0,
           suggestion: "Replace `map{}.sum` with `#{suggestion}`",
           confidence: "high",
-          fix_replacement: fix_for(call, context),
+          fix_edit: sum_edit(call, context),
         )]
       end
 
@@ -44,18 +44,28 @@ module Catalyst
       # # the map is folded in, giving `sum { ... }(0_i64)` which does not
       # # parse. Moving it inside needs the block's text, so only the plain
       # # form is fixed.
-      private def fix_for(call : Crystal::Call, context : Context) : String?
+      ##
+      # # The span starts at `map` and ends at the `sum` method name. The
+      # # replacement reuses the exact block text from the AST map call, so a
+      # # nested block's closing brace is not swallowed.
+      private def sum_edit(call : Crystal::Call, context : Context) : FixEdit?
         return nil unless call.args.empty?
+        map = call.obj.as?(Crystal::Call)
+        return nil unless map
 
-        sum_fix(context.line_text(call.location.try(&.line_number) || 0))
-      end
+        start = map.name_location
+        finish = call.name_location
+        return nil unless start && finish && start.line_number == finish.line_number
+        tail = block_tail(context.line_text(start.line_number), map)
+        return nil unless tail
 
-      # # Folds `.map{...}.sum` into `.sum{...}`. `.*?` keeps the body from
-      # # swallowing an enclosing block's closing brace.
-      private def sum_fix(line : String) : String?
-        once = line.sub(/\.map(\s*\{.*?\})\s*\.sum/) { ".sum#{$1}" }
-        once = line.sub(/\.map(\s*\(&[^)]+\))\s*\.sum/) { ".sum#{$1}" } if once == line
-        once == line ? nil : once
+        FixEdit.new(
+          start.line_number,
+          start.column_number,
+          finish.line_number,
+          finish.column_number + call.name.size - 1,
+          "sum#{tail}",
+        )
       end
 
       # # If node is `map{}.sum` or `map{}.sum(initial)`, return the outer call node.
