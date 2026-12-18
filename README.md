@@ -170,7 +170,7 @@ opt-in rather than built in.
 
 ## Rules
 
-All 45 rules are documented in the [Wiki](https://github.com/unurgunite/catalyst/wiki). Numbers are not contiguous: CAT-011, 019, 024, 036, 040, 044, 046, 047 and 048 were removed, and CAT-053 is unused; those numbers stay reserved so an old `ignore` entry still means what it did.
+All 46 rules are documented in the [Wiki](https://github.com/unurgunite/catalyst/wiki). Numbers are not contiguous: CAT-011, 019, 024, 036, 040, 044, 046, 047 and 048 were removed; those numbers stay reserved so an old `ignore` entry still means what it did.
 
 Seven rules are off by default, because their advice cannot be told apart
 from correct code by looking at the source:
