@@ -53,8 +53,8 @@ module Catalyst
       # # `Regex.new(...)` / `Regex.compile(...)` with a literal pattern.
       ##
       # # A dynamic pattern cannot become a constant — there is no single
-      # # value to hoist, and the suggestion would be inapplicable. Seen on
-      # # catalyst's own `sub_code`, where the pattern is a parameter.
+      # # value to hoist, and the suggestion would be inapplicable. A common
+      # # shape is a helper method that takes the pattern as a parameter.
       private def regex_new_call(node : Crystal::ASTNode) : Crystal::Call?
         return nil unless node.is_a?(Crystal::Call)
         return nil unless node.name == "new" || node.name == "compile"
@@ -77,15 +77,15 @@ module Catalyst
           column: call.name_location.try(&.column_number) || 0,
           suggestion: "Define `RE = Regex.#{call.name}(...)` as a constant and reuse",
           confidence: "high",
-          fix_replacement: fix_replacement(source_line, call),
+          fix_edit: line_edit(source_line, call),
         )
       end
 
       # # Rewrites `NAME = Regex.new(...)` in place, only for a call that is
-      # # an entire statement in a scope where a constant is legal. A fix
-      # # inside a `def` would not compile, and `.sub` on the line would
-      # # also rewrite an unrelated match elsewhere in it.
-      private def fix_replacement(source_line : String, node : Crystal::Call) : String?
+      # # an entire statement in a scope where a constant is legal. The edit
+      # # covers the line text, but it is an AST-gated whole-line span, not a
+      # # substring search.
+      private def line_edit(source_line : String, node : Crystal::Call) : FixEdit?
         return nil if @def_depth > 0
         return nil unless @constant_scope
 
@@ -100,7 +100,10 @@ module Catalyst
         return nil unless standalone_call?(stripped)
 
         indent = source_line[/^\s*/]? || ""
-        "#{indent}#{name} = #{stripped}"
+        line = node.location.try(&.line_number) || 0
+        return nil if line < 1 || source_line.empty?
+
+        FixEdit.new(line, 1, line, source_line.size, "#{indent}#{name} = #{stripped}")
       end
 
       # # The call must be the whole statement — not embedded in an expression

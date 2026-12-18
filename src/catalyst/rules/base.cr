@@ -78,6 +78,22 @@ module Catalyst
       )
     end
 
+    # # Exact source text from just after a method-name token through the
+    # # call's end location, or nil when that span is not on `line`. Rules that
+    # # fold `x.map { ... }.sum` reuse this to keep the block verbatim.
+    protected def block_tail(line : String, call : Crystal::Call) : String?
+      start = call.name_location
+      finish = call.end_location
+      return nil unless start && finish && start.line_number == finish.line_number
+
+      start_col = start.column_number
+      finish_col = finish.column_number
+      return nil unless finish_col >= start_col && finish_col <= line.size
+
+      tail = line[(start_col - 1 + call.name.size)..(finish_col - 1)]
+      tail.empty? ? nil : tail
+    end
+
     # # Called once per file before AST traversal.
     # # Override to set up per-file state.
     def setup(file_path : String, source : String) : Nil
@@ -94,87 +110,6 @@ module Catalyst
     # # Override to provide auto-fix source replacement.
     def fix(node : Crystal::ASTNode) : String?
       nil
-    end
-
-    # # Replace `pattern` with `replacement` in a source line, but only in
-    # # code: occurrences inside string literals or comments are left alone.
-    ##
-    # # Returns nil when the pattern does not occur in code, so callers never
-    # # produce a no-op fix. A rewrite limited to code means a line such as
-    # # `puts "sort.first" # see sort.first` keeps both literals intact.
-    protected def sub_code(line : String, pattern : Regex | String, replacement : String) : String?
-      masked = mask_literals(line)
-      if pattern.is_a?(String)
-        index = masked.index(pattern)
-        return nil unless index
-        return line[0...index] + replacement + line[(index + pattern.size)..]
-      end
-      matched = masked.match(pattern)
-      return nil unless matched
-      line[0...matched.begin(0)] + replacement + line[matched.end(0)..]
-    end
-
-    # # Like `#sub_code`, but requires exactly one occurrence in code.
-    # # Ambiguous lines get no fix rather than an arbitrary one.
-    protected def sub_code_once(line : String, pattern : Regex | String, replacement : String) : String?
-      first = sub_code(line, pattern, replacement)
-      return nil unless first
-      # A second occurrence in the rewritten line means the original had two.
-      return nil if sub_code(first, pattern, replacement)
-      first
-    end
-
-    # # Blank out string-literal and comment contents, preserving character
-    # # count so indexes into the result are valid in the original line.
-    private def mask_literals(line : String) : String
-      String.build do |io|
-        state = :code
-        escaped = false
-        line.each_char do |char|
-          state, escaped = mask_char(io, char, state, escaped)
-        end
-      end
-    end
-
-    private def mask_char(io : String::Builder, char : Char, state : Symbol, escaped : Bool) : Tuple(Symbol, Bool)
-      case state
-      when :code
-        mask_code_char(io, char)
-      when :comment
-        io << ' '
-        {:comment, false}
-      else
-        mask_quoted_char(io, char, state, escaped)
-      end
-    end
-
-    private def mask_code_char(io : String::Builder, char : Char) : Tuple(Symbol, Bool)
-      case char
-      when '#'
-        io << ' '
-        {:comment, false}
-      when '\''
-        io << ' '
-        {:single, false}
-      when '"'
-        io << ' '
-        {:double, false}
-      else
-        io << char
-        {:code, false}
-      end
-    end
-
-    private def mask_quoted_char(io : String::Builder, char : Char, state : Symbol, escaped : Bool) : Tuple(Symbol, Bool)
-      io << ' '
-      if escaped
-        {state, false}
-      elsif char == '\\'
-        {state, true}
-      else
-        state = :code if (state == :single && char == '\'') || (state == :double && char == '"')
-        {state, false}
-      end
     end
 
     # # Register this rule in the global registry `Rule.all`.

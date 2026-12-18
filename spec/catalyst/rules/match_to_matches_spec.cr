@@ -55,13 +55,16 @@ module Catalyst
         it "emits a fix for a single match call on the line" do
           results = run_rule(rule, %Q(s = "abc"\nif s.match(/re/); end))
           results.size.should eq(1)
-          results.first.fix_replacement.should eq(%q(if s.matches?(/re/); end))
+          fix_for(rule, %Q(s = "abc"\nif s.match(/re/); end)).should eq(%q(if s.matches?(/re/); end))
         end
 
-        it "emits no fix when the line holds two match calls" do
+        it "fixes each AST span on a line with two match calls" do
           results = run_rule(rule, %Q(a = "abc"\nb = "def"\nif a.match(/x/) && b.match(/y/); end))
           results.size.should eq(2)
-          results.all?(&.fix_replacement.nil?).should be_true
+          results.all?(&.fixable?).should be_true
+          fix_all_for(rule, %Q(a = "abc"\nb = "def"\nif a.match(/x/) && b.match(/y/); end)).should eq(
+            %Q(a = "abc"\nb = "def"\nif a.matches?(/x/) && b.matches?(/y/); end)
+          )
         end
 
         it "ignores str.matches? (already optimal)" do

@@ -41,8 +41,10 @@ module Catalyst
           fix_for(rule, %(log("h.keys.includes?(k)"))).should be_nil
         end
 
-        it "declines a line with two occurrences" do
-          fix_for(rule, "a.keys.includes?(x) && b.keys.includes?(y)").should be_nil
+        it "fixes each AST span on a line with two occurrences" do
+          fix_all_for(rule, "a.keys.includes?(x) && b.keys.includes?(y)").should eq(
+            "a.has_key?(x) && b.has_key?(y)"
+          )
         end
       end
 
