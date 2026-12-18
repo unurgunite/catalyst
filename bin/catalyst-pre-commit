@@ -1,16 +1,29 @@
 #!/usr/bin/env bash
-# Catalyst pre-commit hook
-# Runs catalyst on staged .cr files
+# Catalyst pre-commit hook: runs catalyst on staged .cr files.
 set -euo pipefail
 
-FILES=$(git diff --cached --name-only --diff-filter=ACMR | grep '\.cr$' || true)
+FILES="$(git diff --cached --name-only --diff-filter=ACMR | grep '\.cr$' || true)"
 if [ -z "$FILES" ]; then
   exit 0
 fi
 
-# Build if not exists
-if [ ! -f bin/catalyst ]; then
-  crystal build src/catalyst.cr --release -o bin/catalyst 2>/dev/null
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+if command -v catalyst >/dev/null 2>&1; then
+  CATALYST="$(command -v catalyst)"
+elif [ -x "$REPO_ROOT/bin/catalyst" ]; then
+  CATALYST="$REPO_ROOT/bin/catalyst"
+else
+  (cd "$REPO_ROOT" && crystal build src/catalyst.cr --release -o bin/catalyst)
+  CATALYST="$REPO_ROOT/bin/catalyst"
 fi
 
-exec bin/catalyst --ci $FILES
+ARGS=()
+while IFS= read -r file; do
+  if [ -n "$file" ]; then
+    ARGS+=("$file")
+  fi
+done <<< "$FILES"
+
+exec "$CATALYST" --ci "${ARGS[@]}"
