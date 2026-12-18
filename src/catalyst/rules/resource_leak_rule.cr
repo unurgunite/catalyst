@@ -15,9 +15,11 @@ module Catalyst
       # # How to fix it.
       abstract def suggestion : String
 
-      # # Confidence for this shape. Override for the noisier ones.
+      # # Confidence for this shape. The close scan is local and can miss a
+      # # release in another method, so this is not an AST certainty. Override
+      # # for the noisier ones.
       def confidence : String
-        "high"
+        "medium"
       end
 
       # # Source lines, captured in `setup` so `check` can look past the

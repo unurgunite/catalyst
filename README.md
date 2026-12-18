@@ -10,6 +10,7 @@ Fasterer for Crystal.
     * [Usage](#usage)
     * [Configuration](#configuration)
     * [Rules](#rules)
+    * [Confidence](#confidence)
     * [Memory, GC and fibers](#memory-gc-and-fibers)
     * [Development](#development)
     * [License](#license)
@@ -134,6 +135,14 @@ Quick reference:
 ```bash
 catalyst --list-rules
 ```
+
+## Confidence
+
+Each finding carries a `low`, `medium`, or `high` confidence label. It is a
+statement about the evidence, not a probability: `high` is an exact
+AST/source shape, `medium` is a local same-file heuristic, and `low` is a
+shape with a common correct alternative. See [CONFIDENCE.md](CONFIDENCE.md)
+for the per-rule table and the evidence category behind each value.
 
 ## Memory, GC and fibers
 

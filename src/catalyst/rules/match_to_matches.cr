@@ -49,7 +49,7 @@ module Catalyst
           line: line,
           column: col,
           suggestion: "Use `matches?` instead of `match`",
-          confidence: "high",
+          confidence: "medium",
           fix_replacement: match_fix(call, context.line_text(line)),
         )]
       end

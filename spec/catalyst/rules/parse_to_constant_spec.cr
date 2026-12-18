@@ -77,10 +77,10 @@ module Catalyst
           assert_finding(rule, code)
         end
 
-        it "flags literal argument with high confidence" do
+        it "flags literal argument with medium confidence" do
           results = run_rule(rule, "names.each { |n| URI.parse(\"https://example.com\") }")
           results.size.should eq(1)
-          results.first.confidence.should eq("high")
+          results.first.confidence.should eq("medium")
         end
       end
 

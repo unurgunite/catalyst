@@ -156,7 +156,9 @@ module Catalyst
           line: node.location.try(&.line_number) || 0,
           column: node.name_location.try(&.column_number) || 0,
           suggestion: "Use block form to avoid string interpolation overhead when log level is disabled",
-          confidence: "high",
+          # The finding depends on resolving the receiver against this file's
+          # declarations and the stdlib require, so it is not an AST certainty.
+          confidence: "medium",
         )
       end
 
