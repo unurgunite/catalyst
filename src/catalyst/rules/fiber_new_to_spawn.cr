@@ -36,7 +36,7 @@ module Catalyst
           line: line,
           column: col,
           suggestion: "Replace `Fiber.new { ... }.resume` with `spawn { ... }`",
-          confidence: "high",
+          confidence: "medium",
         )]
       end
 
