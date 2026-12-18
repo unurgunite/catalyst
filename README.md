@@ -138,7 +138,9 @@ catalyst --list-rules
 ## Memory, GC and fibers
 
 Static rules can point at likely memory costs, but they cannot measure a
-service's RSS. See [MEMORY.md](MEMORY.md) for practical notes on peak RSS and
+service's RSS. [RETENTION.md](RETENTION.md) records why the cache, queue,
+retention and backpressure candidates stay undecided and why none is a
+default rule. See [MEMORY.md](MEMORY.md) for practical notes on peak RSS and
 `GC_PRINT_STATS`, libgc heap variables (`GC_INITIAL_HEAP_SIZE`,
 `GC_MAXIMUM_HEAP_SIZE`), fiber stack reservations, and the memory pressure
 behind CAT-010, CAT-014, CAT-020, CAT-038, CAT-051 and CAT-054.
