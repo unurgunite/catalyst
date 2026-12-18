@@ -14,6 +14,7 @@ require "./catalyst/formatters/terminal"
 require "./catalyst/formatters/json"
 require "./catalyst/runner"
 require "./cli"
+require "./catalyst/lsp/server"
 
 # # Static performance analysis tool for Crystal.
 ##

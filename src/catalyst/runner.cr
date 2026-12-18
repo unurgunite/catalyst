@@ -36,6 +36,18 @@ module Catalyst
       finish(results, sources)
     end
 
+    # # Analyze an in-memory source (used by the LSP server). A syntax
+    # # error returns an empty result set so editor buffers mid-edit do not
+    # # crash the server.
+    def analyze_source(file : String, source : String) : Array(Result)
+      lines = source.lines
+      results = parse_file(file, source, lines)
+      apply_severity_overrides(results)
+      suppress_inline(results, {file => lines})
+    rescue Crystal::SyntaxException
+      [] of Result
+    end
+
     # # Analyze one file and record its lines for inline suppression.
     ##
     # # Returns nil when the file could not be read or parsed; the error is
