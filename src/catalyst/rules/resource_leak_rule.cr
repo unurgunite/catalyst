@@ -30,11 +30,12 @@ module Catalyst
       @methods = {} of Int32 => MethodIndex::MethodInfo
 
       def setup(file_path : String, source : String) : Nil
-        @source_lines = source.lines
+        @source_lines = [] of String
         @methods = MethodIndex.index_methods(source)
       end
 
       def check(node : Crystal::ASTNode, context : Context) : Array(Result)
+        @source_lines = context.lines if @source_lines.empty?
         return [] of Result unless node.is_a?(Crystal::Call)
         return [] of Result unless node.name == acquire_method
         # A block means the resource is closed for us.

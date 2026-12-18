@@ -73,9 +73,13 @@ module Catalyst
     # # produce a no-op fix. A rewrite limited to code means a line such as
     # # `puts "sort.first" # see sort.first` keeps both literals intact.
     protected def sub_code(line : String, pattern : Regex | String, replacement : String) : String?
-      regex = pattern.is_a?(Regex) ? pattern : Regex.new(Regex.escape(pattern))
       masked = mask_literals(line)
-      matched = masked.match(regex, masked.index(regex) || 0)
+      if pattern.is_a?(String)
+        index = masked.index(pattern)
+        return nil unless index
+        return line[0...index] + replacement + line[(index + pattern.size)..]
+      end
+      matched = masked.match(pattern)
       return nil unless matched
       line[0...matched.begin(0)] + replacement + line[matched.end(0)..]
     end
@@ -90,56 +94,57 @@ module Catalyst
       first
     end
 
-    # # Blank out string-literal and comment contents, preserving length and
-    # # offsets so indexes into the result are valid in the original line.
+    # # Blank out string-literal and comment contents, preserving character
+    # # count so indexes into the result are valid in the original line.
     private def mask_literals(line : String) : String
-      chars = line.chars
-      i = 0
-      while i < chars.size
-        i = mask_at(chars, i)
+      String.build do |io|
+        state = :code
+        escaped = false
+        line.each_char do |char|
+          state, escaped = mask_char(io, char, state, escaped)
+        end
       end
-      chars.join
     end
 
-    # Mask whatever starts at `i`, returning the index to continue from.
-    private def mask_at(chars : Array(Char), i : Int32) : Int32
-      case chars[i]
-      when '#'
-        # A `#{` inside a string is consumed by the string branch below;
-        # reaching `#` here means the rest of the line is a comment.
-        (i...chars.size).each { |j| chars[j] = ' ' }
-        chars.size
-      when '\''
-        mask_quoted(chars, i, '\'')
-      when '"'
-        mask_quoted(chars, i, '"')
+    private def mask_char(io : String::Builder, char : Char, state : Symbol, escaped : Bool) : Tuple(Symbol, Bool)
+      case state
+      when :code
+        mask_code_char(io, char)
+      when :comment
+        io << ' '
+        {:comment, false}
       else
-        i + 1
+        mask_quoted_char(io, char, state, escaped)
       end
     end
 
-    # Mask a single- or double-quoted literal starting at `start`, returning
-    # the index just past its closing quote.
-    private def mask_quoted(chars : Array(Char), start : Int32, quote : Char) : Int32
-      j = start + 1
-      while j < chars.size
-        if chars[j] == '\\'
-          j += 2
-          next
-        end
-        if chars[j] == quote
-          mask_span(chars, start, j)
-          return j + 1
-        end
-        j += 1
+    private def mask_code_char(io : String::Builder, char : Char) : Tuple(Symbol, Bool)
+      case char
+      when '#'
+        io << ' '
+        {:comment, false}
+      when '\''
+        io << ' '
+        {:single, false}
+      when '"'
+        io << ' '
+        {:double, false}
+      else
+        io << char
+        {:code, false}
       end
-      # Unterminated on this line (multi-line string / heredoc): mask to EOL.
-      mask_span(chars, start, chars.size - 1)
-      chars.size
     end
 
-    private def mask_span(chars : Array(Char), from : Int32, to : Int32) : Nil
-      (from..to).each { |k| chars[k] = ' ' if k >= 0 && k < chars.size }
+    private def mask_quoted_char(io : String::Builder, char : Char, state : Symbol, escaped : Bool) : Tuple(Symbol, Bool)
+      io << ' '
+      if escaped
+        {state, false}
+      elsif char == '\\'
+        {state, true}
+      else
+        state = :code if (state == :single && char == '\'') || (state == :double && char == '"')
+        {state, false}
+      end
     end
 
     # # Register this rule in the global registry `Rule.all`.
@@ -194,8 +199,8 @@ module Catalyst
     # # Source code split into lines.
     getter lines : Array(String)
 
-    def initialize(@file : String, @source : String)
-      @lines = source.lines
+    def initialize(@file : String, @source : String, lines : Array(String)? = nil)
+      @lines = lines || @source.lines
     end
 
     # # Return the source text at given line number (1-based).
