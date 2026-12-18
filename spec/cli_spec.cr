@@ -78,3 +78,17 @@ describe Catalyst::CLI do
     end
   end
 end
+
+describe "Catalyst::CLI --include-deps" do
+  it "changes whether a vendored finding is reported" do
+    temp_dir do |dir|
+      config = write(dir, ".catalyst.yml", "severity: warning\nformat: terminal\n")
+      source = File.join(dir, "lib", "dep.cr")
+      Dir.mkdir_p(File.dirname(source))
+      File.write(source, "x = [3, 1].sort.first\n")
+
+      Catalyst::CLI.run(["--config", config, "--ci", dir]).should eq(0)
+      Catalyst::CLI.run(["--config", config, "--ci", "--include-deps", dir]).should eq(1)
+    end
+  end
+end
