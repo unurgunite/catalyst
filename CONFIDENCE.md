@@ -50,9 +50,10 @@ The `Confidence` column shows the confidence attached to the typical finding. A 
 | CAT-051 | default | warning | medium | Local heuristic: semaphore capacity and send/receive pairing are inferred within one file. |
 | CAT-052 | default | warning | medium | Local heuristic: a blocking call inside `spawn` is recognized by name; timeout/limit placement is not proven. |
 | CAT-054 | default | warning | medium | Local heuristic: exact `HTTP::Client.new` path inside a recognized loop; aliases and factories are unresolved. |
+| CAT-055 | opt-in | info | low | Runtime assumption: a fixed pause per iteration can be intentional throttling rather than accidental latency. |
 ## Notes
 
-- Opt-in rules are exactly the six rows marked `opt-in`: CAT-014, CAT-015, CAT-017, CAT-038, CAT-045 and CAT-049.
+- Opt-in rules are exactly the seven rows marked `opt-in`: CAT-014, CAT-015, CAT-017, CAT-038, CAT-045, CAT-049 and CAT-055.
 - `CAT-006` reports high for a read-only block and low for a block that mutates the iterated hash; the latter has no auto-fix.
 - `CAT-014` reports medium inside a loop and low for a one-off read, because file size is not visible in the source.
 - The resource-leak family (CAT-013, CAT-025, CAT-026, CAT-027, CAT-028, CAT-029) uses the same local `close`/`ensure`/`at_exit` scan; CAT-025 is low because callers frequently close a `File` on another line.
