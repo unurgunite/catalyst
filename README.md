@@ -170,9 +170,9 @@ opt-in rather than built in.
 
 ## Rules
 
-All 44 rules are documented in the [Wiki](https://github.com/unurgunite/catalyst/wiki). Numbers are not contiguous: CAT-011, 019, 024, 036, 040, 044, 046, 047 and 048 were removed, and CAT-053 is unused; those numbers stay reserved so an old `ignore` entry still means what it did.
+All 45 rules are documented in the [Wiki](https://github.com/unurgunite/catalyst/wiki). Numbers are not contiguous: CAT-011, 019, 024, 036, 040, 044, 046, 047 and 048 were removed, and CAT-053 is unused; those numbers stay reserved so an old `ignore` entry still means what it did.
 
-Six rules are off by default, because their advice cannot be told apart
+Seven rules are off by default, because their advice cannot be told apart
 from correct code by looking at the source:
 
 | Rule | Why it is off | Turn it on with |
@@ -183,6 +183,7 @@ from correct code by looking at the source:
 | CAT-038 | A capacity hint only pays off when the final size is known, and that is a runtime fact. | `--rules CAT-038` |
 | CAT-045 | Whether a `raise` is an expected failure or a bug is a trust-boundary question no syntax answers. | `--rules CAT-045` |
 | CAT-049 | A thread is only the wrong choice when a fiber really suffices. | `--rules CAT-049` |
+| CAT-055 | A fixed pause in a loop can be intentional throttling, not per-item latency; the syntax cannot tell them apart. | `--rules CAT-055` |
 
 Either form works for every one of them; `--rules` re-enables a rule for
 one run, a config entry for good:

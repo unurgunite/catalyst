@@ -168,6 +168,10 @@ CATALOG = {
                 problem: "A new `HTTP::Client` per loop iteration repeats object setup and, when used, the connection handshake. Reuse one client or a pool instead; a blockless unclosed client is already CAT-028.",
                 bad: "3.times do\n  client = HTTP::Client.new(uri)\n  client.get(\"/\")\n  client.close\nend",
                 good: "client = HTTP::Client.new(uri)\n3.times { client.get(\"/\") }\nclient.close"},
+  "CAT-055" => {category: "Performance & Idiom", title: "Fixed sleep in loop",
+                problem: "An unconditional fixed `sleep` on every iteration adds latency per item. A pause may be intentional throttling, so this rule is opt-in; sleep inside a rescue backoff is ignored.",
+                bad: "batches.each do |batch|\n  send_batch(batch)\n  sleep 500.milliseconds\nend",
+                good: "batches.each { |batch| send_batch(batch) }"},
 } of String => Entry
 
 CATEGORY_ORDER = ["Array & Enumerable", "Hash", "String", "Resource & IO",
