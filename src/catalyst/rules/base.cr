@@ -207,8 +207,11 @@ module Catalyst
     getter source : String
     # # Source code split into lines.
     getter lines : Array(String)
+    # # Optional compiler-backed type provider (nil in the default fast mode).
+    property type_mode : TypeMode? = nil
 
-    def initialize(@file : String, @source : String, lines : Array(String)? = nil)
+    def initialize(@file : String, @source : String, lines : Array(String)? = nil,
+                   @type_mode : TypeMode? = nil)
       @lines = lines || @source.lines
     end
 

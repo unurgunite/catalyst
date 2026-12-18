@@ -28,6 +28,7 @@ module Catalyst
           parser.on("--rules RULES", "Comma-separated rule IDs to enable") { |v| options.rules = v.split(",") }
           parser.on("--ignore RULES", "Comma-separated rule IDs to disable") { |v| options.ignore = v.split(",") }
           parser.on("--include-deps", "Include vendored lib/, vendor/ and build/ files") { options.include_deps = true }
+          parser.on("--type-mode", "Use compiler semantic analysis for ambiguous types (experimental)") { options.type_mode = true }
           parser.on("--baseline PATH", "Report only findings absent from baseline file") { |v| options.baseline = v }
           parser.on("--update-baseline PATH", "Write current findings as baseline, then report only new ones") { |v| options.update_baseline = v }
           parser.on("--list-rules", "List all available rules and exit") { options.list_rules = true }
@@ -208,6 +209,8 @@ module Catalyst
     property ignore : Array(String)? = nil
     # # Include vendored dependencies under lib/, vendor/ and build/.
     property? include_deps : Bool = false
+    # # Use compiler semantic analysis for ambiguous types (experimental).
+    property? type_mode : Bool = false
     # # Baseline file path: report only findings absent from it.
     property baseline : String? = nil
     # # Baseline file path to (re)write from current findings.
