@@ -43,19 +43,20 @@ module Catalyst
         return [] of Result unless node.obj
         return [] of Result if @loop_depth == 0
 
-        line = node.location.try(&.line_number) || 0
-        col = node.name_location.try(&.column_number) || 0
+        [shift_result(node, context)]
+      end
 
-        [Result.new(
+      private def shift_result(call : Crystal::Call, context : Context) : Result
+        Result.new(
           rule_id: id,
           severity: severity,
-          message: "Use `Deque` instead of `Array` for `#{node.name}` operations",
+          message: "Use `Deque` instead of `Array` for `#{call.name}` operations",
           file: context.file,
-          line: line,
-          column: col,
-          suggestion: "Replace `Array` with `Deque` for efficient `#{node.name}`",
+          line: call.location.try(&.line_number) || 0,
+          column: call.name_location.try(&.column_number) || 0,
+          suggestion: "Replace `Array` with `Deque` for efficient `#{call.name}`",
           confidence: "medium",
-        )]
+        )
       end
 
       Rule.all << self.new

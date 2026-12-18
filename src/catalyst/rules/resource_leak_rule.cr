@@ -38,28 +38,39 @@ module Catalyst
 
       def check(node : Crystal::ASTNode, context : Context) : Array(Result)
         @source_lines = context.lines if @source_lines.empty?
-        return [] of Result unless node.is_a?(Crystal::Call)
-        return [] of Result unless node.name == acquire_method
-        # A block means the resource is closed for us.
-        return [] of Result unless node.block.nil?
-        return [] of Result unless (obj = node.obj).is_a?(Crystal::Path)
-        return [] of Result unless obj.names == resource_type.split("::")
+        call = acquire_call(node)
+        return [] of Result unless call
 
-        line = node.location.try(&.line_number) || 0
-        col = node.name_location.try(&.column_number) || 0
+        line = call.location.try(&.line_number) || 0
         return [] of Result if released_later?(line)
         return [] of Result if returned_to_caller?(line)
 
-        [Result.new(
+        [leak_result(call, context)]
+      end
+
+      private def acquire_call(node : Crystal::ASTNode) : Crystal::Call?
+        return nil unless node.is_a?(Crystal::Call)
+        return nil unless node.name == acquire_method
+        # A block means the resource is closed for us.
+        return nil unless node.block.nil?
+        obj = node.obj
+        return nil unless obj.is_a?(Crystal::Path)
+        return nil unless obj.names == resource_type.split("::")
+
+        node
+      end
+
+      private def leak_result(call : Crystal::Call, context : Context) : Result
+        Result.new(
           rule_id: id,
           severity: severity,
           message: message,
           file: context.file,
-          line: line,
-          column: col,
+          line: call.location.try(&.line_number) || 0,
+          column: call.name_location.try(&.column_number) || 0,
           suggestion: suggestion,
           confidence: confidence
-        )]
+        )
       end
 
       # # True when the enclosing method releases the resource before it

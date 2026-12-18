@@ -55,20 +55,8 @@ module Catalyst
 
         return nil unless has_string_operand_call?(node)
 
-        line = node.location.try(&.line_number) || 0
-        col = node.name_location.try(&.column_number) || 0
         op = node.name == "+=" ? "+=" : "+"
-
-        [Result.new(
-          rule_id: id,
-          severity: severity,
-          message: "Use `String.build` instead of `String##{op}` in loops",
-          file: context.file,
-          line: line,
-          column: col,
-          suggestion: "Replace string concatenation with `String.build` block",
-          confidence: "medium"
-        )]
+        [plus_result(node, op, node.name_location.try(&.column_number) || 0, context)]
       end
 
       # Check OpAssign node for += (instance vars, class vars).
@@ -80,19 +68,20 @@ module Catalyst
 
         return nil unless has_string_operand_value?(node.value)
 
-        line = node.location.try(&.line_number) || 0
-        col = node.location.try(&.column_number) || 0
+        [plus_result(node, "+", node.location.try(&.column_number) || 0, context)]
+      end
 
-        [Result.new(
+      private def plus_result(node : Crystal::ASTNode, op : String, column : Int32, context : Context) : Result
+        Result.new(
           rule_id: id,
           severity: severity,
-          message: "Use `String.build` instead of `String#+` in loops",
+          message: "Use `String.build` instead of `String##{op}` in loops",
           file: context.file,
-          line: line,
-          column: col,
+          line: node.location.try(&.line_number) || 0,
+          column: column,
           suggestion: "Replace string concatenation with `String.build` block",
           confidence: "medium"
-        )]
+        )
       end
 
       private def has_string_operand_call?(node : Crystal::Call) : Bool

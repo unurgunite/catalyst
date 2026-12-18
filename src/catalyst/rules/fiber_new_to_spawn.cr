@@ -14,30 +14,34 @@ module Catalyst
       end
 
       def check(node : Crystal::ASTNode, context : Context) : Array(Result)
-        return [] of Result unless node.is_a?(Crystal::Call)
-        return [] of Result unless node.name == "resume"
+        call = fiber_resume_call(node)
+        return [] of Result unless call
 
-        obj = node.obj
-        return [] of Result unless obj.is_a?(Crystal::Call)
-        return [] of Result unless obj.name == "new"
+        [fiber_result(call, context)]
+      end
 
-        inner_obj = obj.obj
-        return [] of Result unless inner_obj.is_a?(Crystal::Path)
-        return [] of Result unless inner_obj.names == ["Fiber"]
+      private def fiber_resume_call(node : Crystal::ASTNode) : Crystal::Call?
+        return nil unless node.is_a?(Crystal::Call)
+        return nil unless node.name == "resume"
+        obj = node.obj.as?(Crystal::Call)
+        return nil unless obj && obj.name == "new"
+        inner = obj.obj.as?(Crystal::Path)
+        return nil unless inner && inner.names == ["Fiber"]
 
-        line = node.location.try(&.line_number) || 0
-        col = node.name_location.try(&.column_number) || 0
+        node
+      end
 
-        [Result.new(
+      private def fiber_result(call : Crystal::Call, context : Context) : Result
+        Result.new(
           rule_id: id,
           severity: severity,
           message: "Use `spawn` instead of `Fiber.new { ... }.resume`",
           file: context.file,
-          line: line,
-          column: col,
+          line: call.location.try(&.line_number) || 0,
+          column: call.name_location.try(&.column_number) || 0,
           suggestion: "Replace `Fiber.new { ... }.resume` with `spawn { ... }`",
           confidence: "medium",
-        )]
+        )
       end
 
       Rule.all << self.new

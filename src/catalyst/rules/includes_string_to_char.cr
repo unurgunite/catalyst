@@ -43,10 +43,12 @@ module Catalyst
         return [] of Result unless call
         return [] of Result unless string_receiver?(call.obj)
 
-        arg = call.args.first.as(Crystal::StringLiteral)
-        char = arg.value
+        char = call.args.first.as(Crystal::StringLiteral).value
+        [char_result(call, char, context)]
+      end
 
-        [Result.new(
+      private def char_result(call : Crystal::Call, char : String, context : Context) : Result
+        Result.new(
           rule_id: id,
           severity: severity,
           message: "Use char literal `'#{char}'` instead of string literal `\"#{char}\"` in `includes?`",
@@ -56,7 +58,7 @@ module Catalyst
           suggestion: "Replace `#{"\"#{char}\""}` with `'#{char}'`",
           confidence: "medium",
           fix_edit: char_edit(call, char)
-        )]
+        )
       end
 
       # # Replace the exact string-literal span with a char literal, so a

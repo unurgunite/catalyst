@@ -32,22 +32,31 @@ module Catalyst
           @skip_def = node.name.ends_with?("!") || node.name == "initialize"
         end
 
-        if @inside_def && !@skip_def && node.is_a?(Crystal::Call) && node.name == "raise" && node.args.size >= 1
-          line = node.location.try(&.line_number) || 0
-          column = node.location.try(&.column_number) || 0
-          [Result.new(
-            rule_id: id,
-            severity: severity,
-            message: "Raise Exception for expected failure, consider returning a Union(T, Nil) type",
-            file: context.file,
-            line: line,
-            column: column,
-            suggestion: "Replace with returning nil and use Union(SuccessType, Nil) return type",
-            confidence: confidence
-          )]
-        else
-          [] of Result
-        end
+        call = raise_call(node)
+        return [] of Result unless call
+
+        [raise_result(call, context)]
+      end
+
+      private def raise_call(node : Crystal::ASTNode) : Crystal::Call?
+        return nil if !@inside_def || @skip_def
+        return nil unless node.is_a?(Crystal::Call)
+        return nil unless node.name == "raise" && node.args.size >= 1
+
+        node
+      end
+
+      private def raise_result(node : Crystal::Call, context : Context) : Result
+        Result.new(
+          rule_id: id,
+          severity: severity,
+          message: "Raise Exception for expected failure, consider returning a Union(T, Nil) type",
+          file: context.file,
+          line: node.location.try(&.line_number) || 0,
+          column: node.location.try(&.column_number) || 0,
+          suggestion: "Replace with returning nil and use Union(SuccessType, Nil) return type",
+          confidence: confidence
+        )
       end
 
       def end_visit(node : Crystal::ASTNode) : Nil

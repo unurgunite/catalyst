@@ -17,25 +17,7 @@ module Catalyst
 
       begin
         OptionParser.parse(args) do |parser|
-          parser.banner = "Usage: catalyst [options] <path> [path...]"
-
-          parser.on("--config PATH", "Path to config file") { |v| config_path = v }
-          parser.on("--format FORMAT", "Output format: terminal|json|sarif") { |v| options.format = v }
-          parser.on("--severity LEVEL", "Minimum severity: error|warning|info|hint") { |v| options.min_severity = v }
-          parser.on("--fix", "Apply safe auto-fixes") { options.fix = true }
-          parser.on("--dry-run", "Show what --fix would change without writing") { options.dry_run = true }
-          parser.on("--ci", "CI mode — exit code 1 on findings at or above --severity") { options.ci = true }
-          parser.on("--rules RULES", "Comma-separated rule IDs to enable") { |v| options.rules = v.split(",") }
-          parser.on("--ignore RULES", "Comma-separated rule IDs to disable") { |v| options.ignore = v.split(",") }
-          parser.on("--include-deps", "Include vendored lib/, vendor/ and build/ files") { options.include_deps = true }
-          parser.on("--type-mode", "Use compiler semantic analysis for ambiguous types (experimental)") { options.type_mode = true }
-          parser.on("--project", "Build a project-wide index for cross-file analysis (experimental)") { options.project = true }
-          parser.on("--lsp", "Run the language server over stdio") { options.lsp = true }
-          parser.on("--baseline PATH", "Report only findings absent from baseline file") { |v| options.baseline = v }
-          parser.on("--update-baseline PATH", "Write current findings as baseline, then report only new ones") { |v| options.update_baseline = v }
-          parser.on("--list-rules", "List all available rules and exit") { options.list_rules = true }
-          parser.on("--version", "Show version") { puts "catalyst v#{VERSION}"; options.version = true }
-          parser.on("-h", "--help", "Show help") { puts parser; options.help = true }
+          register_flags(parser, pointerof(options), pointerof(config_path))
         end
       rescue ex : OptionParser::Exception
         STDERR.puts "catalyst: #{ex.message}"
@@ -45,6 +27,41 @@ module Catalyst
 
       options.config_path = config_path
       options
+    end
+
+    private def self.register_flags(parser : OptionParser, options : Pointer(Options),
+                                    config_path : Pointer(String)) : Nil
+      parser.banner = "Usage: catalyst [options] <path> [path...]"
+      register_input_flags(parser, options, config_path)
+      register_feature_flags(parser, options)
+      register_output_flags(parser, options)
+    end
+
+    private def self.register_input_flags(parser : OptionParser, options : Pointer(Options),
+                                          config_path : Pointer(String)) : Nil
+      parser.on("--config PATH", "Path to config file") { |v| config_path.value = v }
+      parser.on("--format FORMAT", "Output format: terminal|json|sarif") { |v| options.value.format = v }
+      parser.on("--severity LEVEL", "Minimum severity: error|warning|info|hint") { |v| options.value.min_severity = v }
+      parser.on("--fix", "Apply safe auto-fixes") { options.value.fix = true }
+      parser.on("--dry-run", "Show what --fix would change without writing") { options.value.dry_run = true }
+      parser.on("--ci", "CI mode — exit code 1 on findings at or above --severity") { options.value.ci = true }
+    end
+
+    private def self.register_feature_flags(parser : OptionParser, options : Pointer(Options)) : Nil
+      parser.on("--rules RULES", "Comma-separated rule IDs to enable") { |v| options.value.rules = v.split(",") }
+      parser.on("--ignore RULES", "Comma-separated rule IDs to disable") { |v| options.value.ignore = v.split(",") }
+      parser.on("--include-deps", "Include vendored lib/, vendor/ and build/ files") { options.value.include_deps = true }
+      parser.on("--type-mode", "Use compiler semantic analysis for ambiguous types (experimental)") { options.value.type_mode = true }
+      parser.on("--project", "Build a project-wide index for cross-file analysis (experimental)") { options.value.project = true }
+      parser.on("--lsp", "Run the language server over stdio") { options.value.lsp = true }
+    end
+
+    private def self.register_output_flags(parser : OptionParser, options : Pointer(Options)) : Nil
+      parser.on("--baseline PATH", "Report only findings absent from baseline file") { |v| options.value.baseline = v }
+      parser.on("--update-baseline PATH", "Write current findings as baseline, then report only new ones") { |v| options.value.update_baseline = v }
+      parser.on("--list-rules", "List all available rules and exit") { options.value.list_rules = true }
+      parser.on("--version", "Show version") { puts "catalyst v#{VERSION}"; options.value.version = true }
+      parser.on("-h", "--help", "Show help") { puts parser; options.value.help = true }
     end
 
     def self.run(args : Array(String) = ARGV) : Int32

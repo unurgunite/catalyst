@@ -22,27 +22,36 @@ module Catalyst
       end
 
       def check(node : Crystal::ASTNode, context : Context) : Array(Result)
-        return [] of Result unless node.is_a?(Crystal::Def)
-        return [] of Result unless (rt = node.return_type).is_a?(Crystal::Union)
+        candidate = large_union_def(node)
+        return [] of Result unless candidate
+
+        def_node, total = candidate
+        [union_result(def_node, total, context)]
+      end
+
+      private def large_union_def(node : Crystal::ASTNode) : {Crystal::Def, Int32}?
+        return nil unless node.is_a?(Crystal::Def)
+        return nil unless (return_type = node.return_type).is_a?(Crystal::Union)
         # `Nil` members don't count: nilable unions are idiomatic Crystal,
         # not a refactoring smell. Only explicit annotations are visible —
         # unannotated defs are out of reach without type inference.
-        total = non_nil_member_count(rt)
-        return [] of Result unless total >= @threshold
+        total = non_nil_member_count(return_type)
+        return nil unless total >= @threshold
 
-        line = node.location.try(&.line_number) || 0
-        col = node.name_location.try(&.column_number) || 0
+        {node, total}
+      end
 
-        [Result.new(
+      private def union_result(def_node : Crystal::Def, total : Int32, context : Context) : Result
+        Result.new(
           rule_id: id,
           severity: severity,
-          message: "Method `#{node.name}` returns a union of #{total} non-Nil types (#{@threshold}+) — consider refactoring",
+          message: "Method `#{def_node.name}` returns a union of #{total} non-Nil types (#{@threshold}+) — consider refactoring",
           file: context.file,
-          line: line,
-          column: col,
+          line: def_node.location.try(&.line_number) || 0,
+          column: def_node.name_location.try(&.column_number) || 0,
           suggestion: "Reduce union size or refactor using a struct/class hierarchy",
           confidence: "medium"
-        )]
+        )
       end
 
       private def non_nil_member_count(type : Crystal::ASTNode) : Int32

@@ -23,36 +23,39 @@ module Catalyst
         {
           "$schema" => "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
           "version" => "2.1.0",
-          "runs"    => [
-            {
-              "tool" => {
-                "driver" => {
-                  "name"           => "catalyst",
-                  "version"        => VERSION,
-                  "informationUri" => "https://github.com/unurgunite/catalyst",
-                },
-              },
-              "results" => results.map do |result|
-                {
-                  "ruleId"    => result.rule_id,
-                  "level"     => result.severity == "error" ? "error" : "warning",
-                  "message"   => {"text" => result.message},
-                  "locations" => [
-                    {
-                      "physicalLocation" => {
-                        "artifactLocation" => {"uri" => result.file},
-                        "region"           => {
-                          "startLine"   => result.line,
-                          "startColumn" => result.column,
-                        },
-                      },
-                    },
-                  ],
-                }
-              end,
-            },
-          ],
+          "runs"    => [sarif_run(results)],
         }
+      end
+
+      private def sarif_run(results : Array(Result))
+        {
+          "tool" => {
+            "driver" => {
+              "name"           => "catalyst",
+              "version"        => VERSION,
+              "informationUri" => "https://github.com/unurgunite/catalyst",
+            },
+          },
+          "results" => results.map { |result| sarif_result(result) },
+        }
+      end
+
+      private def sarif_result(result : Result)
+        {
+          "ruleId"    => result.rule_id,
+          "level"     => result.severity == "error" ? "error" : "warning",
+          "message"   => {"text" => result.message},
+          "locations" => [{
+            "physicalLocation" => {
+              "artifactLocation" => {"uri" => result.file},
+              "region"           => sarif_region(result),
+            },
+          }],
+        }
+      end
+
+      private def sarif_region(result : Result)
+        {"startLine" => result.line, "startColumn" => result.column}
       end
     end
   end
