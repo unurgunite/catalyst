@@ -181,8 +181,8 @@ module Catalyst
       private def diagnostic_json(text : String, result : Result) : String
         start_line = result.line > 0 ? result.line - 1 : 0
         line_text = text.lines[start_line]? || ""
-        start_char = clamp_column(result.column - 1, line_text.size)
-        end_char = line_text.empty? ? start_char : line_text.size
+        start_char = utf16_column(line_text, result.column - 1)
+        end_char = utf16_units(line_text)
         {
           "range" => {
             "start" => {"line" => start_line, "character" => start_char},
@@ -200,6 +200,28 @@ module Catalyst
         column > line_size ? line_size : column
       end
 
+      private def utf16_units(text : String) : Int32
+        text.each_char.sum { |char| char.ord > 0xFFFF ? 2 : 1 }
+      end
+
+      private def utf16_column(line_text : String, char_column : Int32) : Int32
+        clamped = clamp_column(char_column, line_text.size)
+        utf16_units(line_text[0, clamped])
+      end
+
+      private def char_index_at(line_text : String, units : Int32) : Int32
+        return 0 if units <= 0
+        consumed = 0
+        index = 0
+        line_text.each_char do |char|
+          width = char.ord > 0xFFFF ? 2 : 1
+          return index if consumed + width > units
+          consumed += width
+          index += 1
+        end
+        line_text.size
+      end
+
       private def hover_result(params : JSON::Any?) : String
         return "null" unless params
         uri = params["textDocument"]?.try(&.["uri"]?).try(&.as_s?)
@@ -207,7 +229,8 @@ module Catalyst
         return "null" unless uri && position
         line = position["line"]?.try(&.as_i?).try(&.to_i32) || 0
         character = position["character"]?.try(&.as_i?).try(&.to_i32) || 0
-        result = result_at(uri, line, character)
+        line_text = (@documents[uri]? || "").lines[line]? || ""
+        result = result_at(uri, line, char_index_at(line_text, character))
         return "null" unless result
 
         contents = hover_text(result)
@@ -239,14 +262,23 @@ module Catalyst
         uri = params["textDocument"]?.try(&.["uri"]?).try(&.as_s?)
         return "[]" unless uri
         text = @documents[uri]? || ""
-        results = results_in_range(uri, params)
         actions = [] of String
-        results.each do |result|
-          updated = safe_fix(uri, text, result)
+        fixable = [] of Result
+        results_in_range(uri, params).each do |result|
+          updated = safe_fix(text, result)
           next unless updated
-          actions << action_json(uri, text, result, updated)
+          fixable << result
+          actions << action_json(uri, text, "Fix #{result.rule_id}: #{result.message}", updated)
         end
+        add_fix_all_action(actions, uri, text, fixable)
         "[#{actions.join(",")}]"
+      end
+
+      private def add_fix_all_action(actions : Array(String), uri : String, text : String, fixable : Array(Result)) : Nil
+        return if fixable.size < 2
+        updated = safe_fix(text, fixable)
+        return unless updated
+        actions << action_json(uri, text, "Fix all #{fixable.size} findings", updated)
       end
 
       private def results_in_range(uri : String, params : JSON::Any) : Array(Result)
@@ -261,11 +293,15 @@ module Catalyst
         end
       end
 
-      # # Apply one finding's fix to the in-memory text and verify the result
+      # # Apply findings' fixes to the in-memory text and verify the result
       # # still parses before offering it as a code action.
-      private def safe_fix(uri : String, text : String, result : Result) : String?
-        return nil unless result.fixable?
-        updated = @runner.rewrite_for_test(text, [result])
+      private def safe_fix(text : String, result : Result) : String?
+        safe_fix(text, [result])
+      end
+
+      private def safe_fix(text : String, results : Array(Result)) : String?
+        return nil if results.empty? || !results.all?(&.fixable?)
+        updated = @runner.rewrite_for_test(text, results)
         return nil if updated == text
         return nil unless parses?(updated)
 
@@ -279,14 +315,14 @@ module Catalyst
         false
       end
 
-      private def action_json(uri : String, text : String, result : Result, updated : String) : String
+      private def action_json(uri : String, text : String, title : String, updated : String) : String
         end_line, end_char = end_position(text)
         edit_range = {
           "start" => {"line" => 0, "character" => 0},
           "end"   => {"line" => end_line, "character" => end_char},
         }
         {
-          "title" => "Fix #{result.rule_id}: #{result.message}",
+          "title" => title,
           "kind"  => "quickfix",
           "edit"  => {
             "changes" => {
@@ -304,7 +340,7 @@ module Catalyst
             line += 1
             character = 0
           else
-            character += 1
+            character += char.ord > 0xFFFF ? 2 : 1
           end
         end
         {line, character}
