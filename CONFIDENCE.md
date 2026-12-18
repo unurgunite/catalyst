@@ -49,6 +49,7 @@ The `Confidence` column shows the confidence attached to the typical finding. A 
 | CAT-050 | default | info | medium | Runtime assumption: `Fiber.new { }.resume` and `spawn` execute at different scheduler points. |
 | CAT-051 | default | warning | medium | Local heuristic: semaphore capacity and send/receive pairing are inferred within one file. |
 | CAT-052 | default | warning | medium | Local heuristic: a blocking call inside `spawn` is recognized by name; timeout/limit placement is not proven. |
+| CAT-053 | default | warning | medium | Local heuristic: a loop with rescue + sleep is treated as a retry loop, and retrying method names are matched syntactically; `--project` extends the lookup across indexed files. |
 | CAT-054 | default | warning | medium | Local heuristic: exact `HTTP::Client.new` path inside a recognized loop; aliases and factories are unresolved. |
 | CAT-055 | opt-in | info | low | Runtime assumption: a fixed pause per iteration can be intentional throttling rather than accidental latency. |
 ## Notes
