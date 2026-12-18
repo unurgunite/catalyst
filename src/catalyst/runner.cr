@@ -56,20 +56,18 @@ module Catalyst
       source = File.read(file)
       lines = source.lines
       sources[file] = lines
-      ast = @project_index.try(&.ast_for(file))
-      parse_file(file, source, lines, ast)
+      parse_file(file, source, lines)
     rescue ex : Crystal::SyntaxException
       report_error("parse error in #{file}", ex.message)
     rescue ex : File::Error | IO::Error
       report_error("cannot read #{file}", ex.message)
     end
 
-    private def parse_file(file : String, source : String, lines : Array(String),
-                           ast : Crystal::ASTNode? = nil) : Array(Result)
+    private def parse_file(file : String, source : String, lines : Array(String)) : Array(Result)
       @rules.each(&.setup(file, source))
       context = Context.new(file, source, lines, @type_mode, @project_index)
       visitor = Visitors::FileVisitor.new(@rules, context)
-      (ast || Crystal::Parser.new(source).parse).accept(visitor)
+      Crystal::Parser.new(source).parse.accept(visitor)
       visitor.results
     end
 

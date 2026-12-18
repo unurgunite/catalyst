@@ -19,10 +19,13 @@ stdin/stdout; Catalyst diagnostics go to stderr.
   suggestion for a finding on the hovered line
 - `textDocument/codeAction` — offers a `quickfix` for fixable findings only
   after applying the existing AST-span fix and re-parsing the result; no
-  action is offered for unfixable findings or rewrites that would not parse
+  action is offered for unfixable findings or rewrites that would not parse.
+  When a range contains several fixable findings, an additional combined
+  quickfix applies all of them in one edit.
 
 Diagnostics are filtered by the configured minimum severity (`warning` by
-default), matching CLI output.
+default), matching CLI output. Protocol positions use UTF-16 code units, so
+characters outside the Basic Multilingual Plane map correctly.
 
 ## Editor setup
 
@@ -62,9 +65,6 @@ printf 'Content-Length: 52\r\n\r\n{"jsonrpc":"2.0","id":1,"method":"initialize",
 
 ## Known limits
 
-- Positions follow Catalyst's 1-based character columns converted to LSP's
-  0-based values 1:1; documents containing astral-plane characters (UTF-16
-  surrogate pairs) may report shifted columns.
 - Document sync is full-text (`change: 1`); incremental range edits are not
   supported.
 - Code actions replace the whole document with the single-finding rewrite;

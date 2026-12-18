@@ -26,8 +26,6 @@ module Catalyst
     getter references = {} of String => Set(String)
     # Files that could not be read or parsed; they are simply absent.
     getter skipped = [] of String
-    # Parsed ASTs, reused by the runner so project mode parses each file once.
-    getter asts = {} of String => Crystal::ASTNode
 
     def initialize(@files : Array(String))
     end
@@ -71,10 +69,6 @@ module Catalyst
       end
     end
 
-    def ast_for(file : String) : Crystal::ASTNode?
-      @asts[file]?
-    end
-
     def declared_type?(name : String) : Bool
       @types.has_key?(name) || @types.has_key?(name.lchop("::"))
     end
@@ -92,7 +86,6 @@ module Catalyst
     protected def index_file(file : String, by_absolute : Hash(String, String)) : Nil
       source = File.read(file)
       ast = Crystal::Parser.new(source).parse
-      @asts[file] = ast
       collector = Collector.new(file, by_absolute)
       ast.accept(collector)
       merge_collector(file, collector)

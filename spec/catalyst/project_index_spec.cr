@@ -23,7 +23,6 @@ describe Catalyst::ProjectIndex do
 
       index = Catalyst::ProjectIndex.build([logger, app])
       index.skipped.should be_empty
-      index.ast_for(logger).should_not be_nil
       index.requires[app].should eq(["./logger"])
       index.require_edges[app].should eq([logger])
       index.declared_type?("App::Log").should be_true

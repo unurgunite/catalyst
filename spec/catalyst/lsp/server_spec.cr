@@ -42,6 +42,10 @@ private def run_lsp(input : String) : Array(JSON::Any)
   read_lsp_messages(output)
 end
 
+private def utf16_size(text : String) : Int32
+  text.each_char.sum { |char| char.ord > 0xFFFF ? 2 : 1 }
+end
+
 describe Catalyst::LSP::Server do
   it "answers initialize and shutdown/exit" do
     input = lsp_request(1, "initialize") +
@@ -122,5 +126,39 @@ describe Catalyst::LSP::Server do
     publishes[0]["params"]["diagnostics"].as_a.size.should eq(1)
     publishes[1]["params"]["diagnostics"].as_a.should be_empty
     publishes[2]["params"]["diagnostics"].as_a.should be_empty
+  end
+
+  it "uses UTF-16 code units for diagnostic and edit positions" do
+    uri = "file:///tmp/lsp_utf16.cr"
+    text = "note = \"😀\"; x = [3, 1].sort.first"
+    did_open = %({"textDocument":{"uri":#{uri.to_json},"languageId":"crystal","version":1,"text":#{text.to_json}}})
+    action = %({"textDocument":{"uri":#{uri.to_json}},"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":60}},"context":{"diagnostics":[]}})
+    input = lsp_notification("textDocument/didOpen", did_open) +
+            lsp_request(2, "textDocument/codeAction", action) +
+            lsp_request(3, "shutdown") +
+            lsp_notification("exit")
+    messages = run_lsp(input)
+    diagnostic = messages.find! { |message| message["method"]?.try(&.as_s?) == "textDocument/publishDiagnostics" }["params"]["diagnostics"].as_a.first
+    first_index = text.index("first") || 0
+    diagnostic["range"]["start"]["character"].as_i.should eq(utf16_size(text[0, first_index]))
+    edit = messages.find! { |message| message["id"]?.try(&.as_i?) == 2 }["result"].as_a.first["edit"]["changes"][uri].as_a.first
+    edit["range"]["end"]["character"].as_i.should eq(utf16_size(text))
+  end
+
+  it "offers a combined quickfix for multiple findings" do
+    uri = "file:///tmp/lsp_multi.cr"
+    text = "x = [3, 1].sort.first\ny = [4, 2].sort.first\n"
+    did_open = %({"textDocument":{"uri":#{uri.to_json},"languageId":"crystal","version":1,"text":#{text.to_json}}})
+    action = %({"textDocument":{"uri":#{uri.to_json}},"range":{"start":{"line":0,"character":0},"end":{"line":1,"character":23}},"context":{"diagnostics":[]}})
+    input = lsp_notification("textDocument/didOpen", did_open) +
+            lsp_request(2, "textDocument/codeAction", action) +
+            lsp_request(3, "shutdown") +
+            lsp_notification("exit")
+    messages = run_lsp(input)
+    actions = messages.find! { |message| message["id"]?.try(&.as_i?) == 2 }["result"].as_a
+    actions.size.should eq(3)
+    combined = actions.find! { |item| item["title"].as_s == "Fix all 2 findings" }
+    new_text = combined["edit"]["changes"][uri].as_a.first["newText"].as_s
+    new_text.should eq("x = [3, 1].min\ny = [4, 2].min\n")
   end
 end
