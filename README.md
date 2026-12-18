@@ -10,6 +10,7 @@ Fasterer for Crystal.
     * [Usage](#usage)
     * [Configuration](#configuration)
     * [Rules](#rules)
+    * [Memory, GC and fibers](#memory-gc-and-fibers)
     * [Development](#development)
     * [License](#license)
 
@@ -133,6 +134,19 @@ Quick reference:
 ```bash
 catalyst --list-rules
 ```
+
+## Memory, GC and fibers
+
+Static rules can point at likely memory costs, but they cannot measure a
+service's RSS. See [MEMORY.md](MEMORY.md) for practical notes on peak RSS and
+`GC_PRINT_STATS`, libgc heap variables (`GC_INITIAL_HEAP_SIZE`,
+`GC_MAXIMUM_HEAP_SIZE`), fiber stack reservations, and the memory pressure
+behind CAT-010, CAT-014, CAT-020, CAT-038, CAT-051 and CAT-054.
+
+Catalyst itself does not set GC environment variables and makes no promise of a
+specific memory footprint such as 15 MB RSS. For runtime retention or heap
+growth, profile the service with runtime tools and a workload that matches
+production.
 
 ## Development
 

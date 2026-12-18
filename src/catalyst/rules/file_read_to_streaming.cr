@@ -1,5 +1,6 @@
 module Catalyst
   module Rules
+    # # See `MEMORY.md` for GC, fiber-stack and buffer measurement notes.
     class FileReadToStreaming < Rule
       include LoopTracking
       FILE_METHODS = {"read", "read_lines"}
