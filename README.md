@@ -11,6 +11,9 @@ Fasterer for Crystal.
     * [Configuration](#configuration)
     * [Rules](#rules)
     * [Confidence](#confidence)
+    * [Type mode](#type-mode)
+    * [Project index](#project-index)
+    * [Language server](#language-server)
     * [Memory, GC and fibers](#memory-gc-and-fibers)
     * [Development](#development)
     * [License](#license)
@@ -28,6 +31,12 @@ crystal build src/catalyst.cr --release -o bin/catalyst
 ```bash
 # Scan a directory recursively
 catalyst src/
+
+# Ask the compiler for ambiguous receiver types (experimental, opt-in)
+catalyst --type-mode src/
+
+# Build a syntax-level project index for cross-file facts (experimental)
+catalyst --project src/
 
 # Scan the project root, including vendored lib/, vendor/ and build/ trees
 catalyst --include-deps .
@@ -59,6 +68,9 @@ catalyst --baseline .catalyst-baseline.json --ci src/
 
 # List all rules
 catalyst --list-rules
+
+# Run as an LSP server over stdio (Neovim / VS Code)
+catalyst --lsp
 ```
 
 `--format` and `--severity` override the values from `.catalyst.yml`.
@@ -152,6 +164,30 @@ statement about the evidence, not a probability: `high` is an exact
 AST/source shape, `medium` is a local same-file heuristic, and `low` is a
 shape with a common correct alternative. See [CONFIDENCE.md](CONFIDENCE.md)
 for the per-rule table and the evidence category behind each value.
+
+## Type mode
+
+`--type-mode` is an experimental opt-in adapter that queries
+`crystal tool context` for ambiguous receiver types (currently used by
+CAT-004). It is off by default and spawns the Crystal compiler only when
+enabled. See [TYPE_MODE.md](TYPE_MODE.md) for the API assessment,
+measurements and why it is not the default.
+
+## Project index
+
+`--project` builds an experimental syntax-level index of the scanned files
+and local relative `require` targets so rules can resolve cross-file facts,
+such as a logger type declared in another file. It is off by default; the
+normal per-file run is unchanged. See [PROJECT_INDEX.md](PROJECT_INDEX.md)
+for what is indexed, measurements, and limitations.
+
+## Language server
+
+`catalyst --lsp` runs a minimal Language Server Protocol server over stdio:
+diagnostics on open/change/close, hover with rule id/severity/suggestion, and
+quick fixes for fixable findings whose rewrite still parses. See
+[LSP.md](LSP.md) for editor setup (Neovim/VS Code), the smoke test and known
+limits.
 
 ## Memory, GC and fibers
 

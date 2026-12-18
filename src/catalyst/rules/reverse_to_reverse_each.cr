@@ -26,21 +26,21 @@ module Catalyst
         call = reverse_each_call(node)
         return [] of Result unless call
 
-        line = call.location.try(&.line_number) || 0
-        col = call.name_location.try(&.column_number) || 0
-        fix = reverse_each_edit(call)
+        [reverse_result(call, context)]
+      end
 
-        [Result.new(
+      private def reverse_result(call : Crystal::Call, context : Context) : Result
+        Result.new(
           rule_id: id,
           severity: severity,
           message: "Use `reverse_each` instead of `reverse.each`",
           file: context.file,
-          line: line,
-          column: col,
+          line: call.location.try(&.line_number) || 0,
+          column: call.name_location.try(&.column_number) || 0,
           suggestion: "Replace `reverse.each` with `reverse_each`",
           confidence: "high",
-          fix_edit: fix,
-        )]
+          fix_edit: reverse_each_edit(call),
+        )
       end
 
       # # Replace `reverse.each` from the `reverse` token through the `each`

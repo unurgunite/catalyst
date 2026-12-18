@@ -1,0 +1,78 @@
+# Project-wide index (spike)
+
+`--project` builds a small syntax-level index of the scanned files before
+per-file analysis. It is **off by default**: the normal run stays per-file
+and pays nothing for this mode.
+
+```bash
+catalyst --project src/
+```
+
+The index is intentionally not a type system. It records:
+
+- scanned files and local `require` edges (relative requires are resolved
+  and followed, so naming one entry file can still reach its imports);
+- raw require strings, including stdlib and shard requires (kept, not read);
+- declared module/class names, `def` definitions with their owner type and
+  block argument, assigned constants, and syntactic `Path` references that
+  mention a name.
+
+Unreadable or unparsable files are skipped and listed in `skipped`; the rest
+of the project still analyzes, and per-file behavior is unchanged.
+
+## Current consumer
+
+CAT-037 (`logging_block`) uses the index for cross-file logger resolution: a
+block-taking `info`/`warn`/... overload declared in another indexed file is
+now enough to flag an interpolated call, and a project type named `Log`
+stops a bare `Log` call from being treated as the stdlib logger. That one
+cross-file spec failed before the index existed and passes in project mode:
+
+```crystal
+# logger.cr
+module App
+  module Log
+    def self.info(message : String, &)
+      yield
+    end
+  end
+end
+
+# app.cr
+require "./logger"
+name = "x"
+App::Log.info("hello #{name}")
+```
+
+Default mode stays silent on `app.cr`; `catalyst --project app.cr` reports
+CAT-037.
+
+## Measurements
+
+macOS ARM, Crystal 1.22.3, release build, median of 3 runs. The repository
+target is `src spec bench scripts`; corpus A is a local anonymized Crystal
+project (1135 `.cr` files, paths withheld).
+
+| Target | Mode | Findings | Wall | Peak RSS |
+|--------|------|----------|------|----------|
+| repository | default | 34 | 0.08 s | 7.9 MiB |
+| repository | `--project` | 34 (identical) | 0.08 s | 16.8 MiB |
+| corpus A | default | 34 | 1.20 s | 21.0 MiB |
+| corpus A | `--project` | 34 (identical) | 1.18 s | 88.9 MiB |
+
+Project mode parses each file once and reuses the cached AST for analysis,
+which offsets the index build in wall time. The cost is memory: keeping ASTs
+for the whole project raises peak RSS roughly 4x on corpus A. That is why
+the mode is not the default.
+
+## Known limits
+
+- Syntax only: no type inference, overload resolution across method calls,
+  macro expansion, or compile-time conditions affect the index.
+- `require` is resolved only for literal relative paths (`./`, `../`).
+  Dynamic/computed requires, stdlib requires and external shard sources are
+  not indexed.
+- An incomplete scan set degrades gracefully: cross-file facts are simply
+  absent rather than producing errors or guessed findings.
+- Only CAT-037 reads the index today; other cross-file candidates are
+  deferred until each has its own failing spec.

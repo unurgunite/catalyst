@@ -27,25 +27,26 @@ module Catalyst
         call = sort_first_or_last_call(node)
         return [] of Result unless call
 
+        [sort_result(call, context)]
+      end
+
+      private def sort_result(call : Crystal::Call, context : Context) : Result
         replacement = call.name == "first" ? "min" : "max"
-        line = call.location.try(&.line_number) || 0
-        col = call.name_location.try(&.column_number) || 0
         fix = span_edit(target_of(call).try(&.name_location), call.end_location, replacement)
         # A multi-line chain still reports, but replacing its newline with a
         # bare `min` would need a more deliberate edit.
         fix = nil if fix && fix.start_line != fix.end_line
-
-        [Result.new(
+        Result.new(
           rule_id: id,
           severity: severity,
           message: "Use `#{replacement}` instead of `sort`.`#{call.name}`",
           file: context.file,
-          line: line,
-          column: col,
+          line: call.location.try(&.line_number) || 0,
+          column: call.name_location.try(&.column_number) || 0,
           suggestion: "Replace `sort.#{call.name}` with `#{replacement}`",
           confidence: "high",
           fix_edit: fix,
-        )]
+        )
       end
 
       private def target_of(call : Crystal::Call) : Crystal::Call?
