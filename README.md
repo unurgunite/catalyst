@@ -13,6 +13,7 @@ Fasterer for Crystal.
     * [Confidence](#confidence)
     * [Type mode](#type-mode)
     * [Project index](#project-index)
+    * [Language server](#language-server)
     * [Memory, GC and fibers](#memory-gc-and-fibers)
     * [Development](#development)
     * [License](#license)
@@ -67,6 +68,9 @@ catalyst --baseline .catalyst-baseline.json --ci src/
 
 # List all rules
 catalyst --list-rules
+
+# Run as an LSP server over stdio (Neovim / VS Code)
+catalyst --lsp
 ```
 
 `--format` and `--severity` override the values from `.catalyst.yml`.
@@ -176,6 +180,14 @@ and local relative `require` targets so rules can resolve cross-file facts,
 such as a logger type declared in another file. It is off by default; the
 normal per-file run is unchanged. See [PROJECT_INDEX.md](PROJECT_INDEX.md)
 for what is indexed, measurements, and limitations.
+
+## Language server
+
+`catalyst --lsp` runs a minimal Language Server Protocol server over stdio:
+diagnostics on open/change/close, hover with rule id/severity/suggestion, and
+quick fixes for fixable findings whose rewrite still parses. See
+[LSP.md](LSP.md) for editor setup (Neovim/VS Code), the smoke test and known
+limits.
 
 ## Memory, GC and fibers
 

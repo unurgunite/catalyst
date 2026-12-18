@@ -30,6 +30,7 @@ module Catalyst
           parser.on("--include-deps", "Include vendored lib/, vendor/ and build/ files") { options.include_deps = true }
           parser.on("--type-mode", "Use compiler semantic analysis for ambiguous types (experimental)") { options.type_mode = true }
           parser.on("--project", "Build a project-wide index for cross-file analysis (experimental)") { options.project = true }
+          parser.on("--lsp", "Run the language server over stdio") { options.lsp = true }
           parser.on("--baseline PATH", "Report only findings absent from baseline file") { |v| options.baseline = v }
           parser.on("--update-baseline PATH", "Write current findings as baseline, then report only new ones") { |v| options.update_baseline = v }
           parser.on("--list-rules", "List all available rules and exit") { options.list_rules = true }
@@ -60,6 +61,10 @@ module Catalyst
 
       config = resolve_config(options)
       return 2 unless config
+
+      if options.lsp?
+        return LSP::Server.new(STDIN, STDOUT, config).run
+      end
 
       analyze(config, options, args)
     end
@@ -214,6 +219,8 @@ module Catalyst
     property? type_mode : Bool = false
     # # Build a project-wide index for cross-file analysis (experimental).
     property? project : Bool = false
+    # # Run the LSP server over stdio instead of the CLI scan.
+    property? lsp : Bool = false
     # # Baseline file path: report only findings absent from it.
     property baseline : String? = nil
     # # Baseline file path to (re)write from current findings.
