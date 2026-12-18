@@ -11,6 +11,7 @@ Fasterer for Crystal.
     * [Configuration](#configuration)
     * [Rules](#rules)
     * [Confidence](#confidence)
+    * [Type mode](#type-mode)
     * [Memory, GC and fibers](#memory-gc-and-fibers)
     * [Development](#development)
     * [License](#license)
@@ -28,6 +29,9 @@ crystal build src/catalyst.cr --release -o bin/catalyst
 ```bash
 # Scan a directory recursively
 catalyst src/
+
+# Ask the compiler for ambiguous receiver types (experimental, opt-in)
+catalyst --type-mode src/
 
 # Scan the project root, including vendored lib/, vendor/ and build/ trees
 catalyst --include-deps .
@@ -152,6 +156,14 @@ statement about the evidence, not a probability: `high` is an exact
 AST/source shape, `medium` is a local same-file heuristic, and `low` is a
 shape with a common correct alternative. See [CONFIDENCE.md](CONFIDENCE.md)
 for the per-rule table and the evidence category behind each value.
+
+## Type mode
+
+`--type-mode` is an experimental opt-in adapter that queries
+`crystal tool context` for ambiguous receiver types (currently used by
+CAT-004). It is off by default and spawns the Crystal compiler only when
+enabled. See [TYPE_MODE.md](TYPE_MODE.md) for the API assessment,
+measurements and why it is not the default.
 
 ## Memory, GC and fibers
 

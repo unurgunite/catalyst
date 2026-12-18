@@ -5,6 +5,7 @@ module Catalyst
   # # Collects source files, parses with `Crystal::Parser`, dispatches AST to rules.
   class Runner
     @rules : Array(Rule)
+    @type_mode : TypeMode? = nil
     # # Number of files that could not be read or parsed on the last run.
     # # Non-zero means the result set may be incomplete, so `--ci` must not
     # # report success on it.
@@ -14,6 +15,7 @@ module Catalyst
     # # Diagnostics go to `io` so tests can read them; the CLI passes STDERR.
     def initialize(@config : Config, @options : Options, @io : IO = STDERR)
       @rules = load_rules
+      @type_mode = TypeMode.new if @options.type_mode?
     end
 
     # # Process all paths and return findings.
@@ -49,7 +51,7 @@ module Catalyst
 
     private def parse_file(file : String, source : String, lines : Array(String)) : Array(Result)
       @rules.each(&.setup(file, source))
-      context = Context.new(file, source, lines)
+      context = Context.new(file, source, lines, @type_mode)
       visitor = Visitors::FileVisitor.new(@rules, context)
       Crystal::Parser.new(source).parse.accept(visitor)
       visitor.results

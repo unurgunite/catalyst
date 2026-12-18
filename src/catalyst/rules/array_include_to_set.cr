@@ -55,10 +55,13 @@ module Catalyst
       end
 
       private def check_includes(node : Crystal::ASTNode, context : Context) : Array(Result)
-        call = array_include_call(node)
+        return [] of Result unless @loop_depth > 0
+        call = includes_call(node)
         return [] of Result unless call
+        return [build_result(call, context)] if array_receivers?(call)
+        return [build_result(call, context)] if type_mode_array_receiver?(call, context)
 
-        [build_result(call, context)]
+        [] of Result
       end
 
       # # `X.includes?(y)` where `X` is provably an array and we are in a loop.
@@ -74,11 +77,11 @@ module Catalyst
       # # when there is one. Reporting a one-shot lookup is what made this
       # # rule noisy on real projects: an `ARGV`-parsing branch is searched
       # # once and building a `Set` there only adds an allocation.
-      private def array_include_call(node : Crystal::ASTNode) : Crystal::Call?
+      private def includes_call(node : Crystal::ASTNode) : Crystal::Call?
         return nil unless node.is_a?(Crystal::Call)
         return nil unless node.name == "includes?"
         return nil unless node.args.size == 1
-        return nil unless array_receivers?(node)
+        return nil unless node.obj
 
         node
       end
@@ -86,9 +89,30 @@ module Catalyst
       # # The receiver must be a provable array and the call must be in a loop.
       private def array_receivers?(call : Crystal::Call) : Bool
         receiver = call.obj
-        return false unless receiver && @loop_depth > 0
+        return false unless receiver
 
         !array_receiver_size(unwrap(receiver)).nil?
+      end
+
+      # # Experimental type mode: ask the compiler for the receiver's type
+      # # when same-file inference cannot tell an Array from a Set.
+      private def type_mode_array_receiver?(call : Crystal::Call, context : Context) : Bool
+        mode = context.type_mode
+        return false unless mode
+        receiver = call.obj
+        return false unless receiver
+        variable = receiver.as?(Crystal::Var)
+        return false unless variable
+        location = call.location
+        return false unless location
+
+        type = mode.type_of(context.file, location.line_number, location.column_number, variable.name)
+        array_type?(type)
+      end
+
+      private def array_type?(type : String?) : Bool
+        return false unless type
+        type == "Array" || type.starts_with?("Array(")
       end
 
       private def build_result(call : Crystal::Call, context : Context) : Result
