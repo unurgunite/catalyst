@@ -170,9 +170,9 @@ opt-in rather than built in.
 
 ## Rules
 
-All 46 rules are documented in the [Wiki](https://github.com/unurgunite/catalyst/wiki). Numbers are not contiguous: CAT-011, 019, 024, 036, 040, 044, 046, 047 and 048 were removed; those numbers stay reserved so an old `ignore` entry still means what it did.
+All 50 rules are documented in the [Wiki](https://github.com/unurgunite/catalyst/wiki). Numbers are not contiguous: CAT-011, 019, 024, 036, 040, 044, 046, 047 and 048 were removed; those numbers stay reserved so an old `ignore` entry still means what it did.
 
-Seven rules are off by default, because their advice cannot be told apart
+Nine rules are off by default, because their advice cannot be told apart
 from correct code by looking at the source:
 
 | Rule | Why it is off | Turn it on with |
@@ -184,6 +184,8 @@ from correct code by looking at the source:
 | CAT-045 | Whether a `raise` is an expected failure or a bug is a trust-boundary question no syntax answers. | `--rules CAT-045` |
 | CAT-049 | A thread is only the wrong choice when a fiber really suffices. | `--rules CAT-049` |
 | CAT-055 | A fixed pause in a loop can be intentional throttling, not per-item latency; the syntax cannot tell them apart. | `--rules CAT-055` |
+| CAT-057 | A rescue that does not log may intentionally ignore a cleanup failure; whether silence is a bug is runtime intent. | `--rules CAT-057` |
+| CAT-059 | Whether a declaration is unused outside the scanned project is invisible to a syntax index; enable with `--project`. | `--project --rules CAT-059` |
 
 Either form works for every one of them; `--rules` re-enables a rule for
 one run, a config entry for good:
