@@ -79,6 +79,92 @@ module Catalyst
             CRYSTAL
           )
         end
+
+        it "skips a typed error class rescued in the same file" do
+          assert_no_finding(rule, <<-CRYSTAL
+            class LimitError < Exception; end
+            def fetch
+              raise LimitError.new("slow down")
+            end
+            def run
+              fetch
+            rescue LimitError
+              nil
+            end
+            CRYSTAL
+          )
+        end
+
+        it "still flags a typed error class that is never rescued" do
+          assert_finding(rule, <<-CRYSTAL
+            class LimitError < Exception; end
+            def fetch
+              raise LimitError.new("slow down")
+            end
+            CRYSTAL
+          )
+        end
+
+        it "flags generic Exception and RuntimeError even when rescued" do
+          assert_finding(rule, <<-CRYSTAL
+            def fetch
+              raise RuntimeError.new("boom")
+            end
+            CRYSTAL
+          )
+          assert_finding(rule, <<-CRYSTAL
+            def fetch
+              raise Exception.new("boom")
+            end
+            CRYSTAL
+          )
+        end
+
+        it "does not flag a raised error held in a variable" do
+          assert_no_finding(rule, <<-CRYSTAL
+            def reraise(error : Exception)
+              raise error
+            end
+            CRYSTAL
+          )
+        end
+
+        it "respects configured ignore_classes" do
+          configured = ExceptionToUnion.new
+          configured.configure({"ignore_classes" => YAML::Any.new([YAML::Any.new("LimitError")])})
+          assert_no_finding(configured, <<-CRYSTAL
+            class LimitError < Exception; end
+            def fetch
+              raise LimitError.new("slow down")
+            end
+            CRYSTAL
+          )
+        end
+
+        it "skips an error class rescued in another project file" do
+          temp_dir do |dir|
+            write(dir, "errors.cr", "class LimitError < Exception; end\n")
+            worker = write(dir, "worker.cr", <<-CRYSTAL)
+              require "./errors"
+              def fetch
+                raise LimitError.new("slow down")
+              end
+              CRYSTAL
+            handler = write(dir, "handler.cr", <<-CRYSTAL)
+              require "./errors"
+              def run
+                fetch
+              rescue LimitError
+                nil
+              end
+              CRYSTAL
+            config = full_config("  CAT-045:\n    enabled: true\n")
+            options = Catalyst::Options.new
+            options.project = true
+            runner = Catalyst::Runner.new(config, options, IO::Memory.new)
+            runner.run([worker, handler]).map(&.rule_id).should_not contain("CAT-045")
+          end
+        end
       end
 
       describe "#id" do

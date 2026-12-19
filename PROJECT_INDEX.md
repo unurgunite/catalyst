@@ -14,8 +14,9 @@ The index is intentionally not a type system. It records:
   and followed, so naming one entry file can still reach its imports);
 - raw require strings, including stdlib and shard requires (kept, not read);
 - declared module/class names, `def` definitions with their owner type,
-  block argument and retry-loop shape, assigned constants, and syntactic
-  `Path` references that mention a name.
+  block argument and retry-loop shape, assigned constants, getter/property/
+  private-method declarations, rescued exception types, and syntactic `Path`,
+  call and ivar references that mention a name.
 
 Unreadable or unparsable files are skipped and listed in `skipped`; the rest
 of the project still analyzes, and per-file behavior is unchanged.
@@ -80,5 +81,7 @@ default.
   not indexed.
 - An incomplete scan set degrades gracefully: cross-file facts are simply
   absent rather than producing errors or guessed findings.
-- Only CAT-037 and CAT-053 read the index today; other cross-file candidates
-  are deferred until each has its own failing spec.
+- CAT-045 uses the indexed rescued types to avoid flagging a typed error
+  caught in another file, and CAT-059 uses the declaration/reference metadata
+  to report unused getters, constants, properties and private methods.
+  CAT-037, CAT-045, CAT-053 and CAT-059 are the current index consumers.

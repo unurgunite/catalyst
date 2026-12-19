@@ -44,7 +44,7 @@ The `Confidence` column shows the confidence attached to the typical finding. A 
 | CAT-041 | default | info | medium | Local heuristic: tracks loop-rebound locals to decide whether a literal `URI.parse`/`Time.parse` can be hoisted. |
 | CAT-042 | default | info | medium | Runtime assumption: `sleep(0)` and `Fiber.yield` both yield, but their scheduler paths differ. |
 | CAT-043 | default | info | medium | Local heuristic: `Random.new` is flagged when its result is used immediately; reuse depends on call context. |
-| CAT-045 | opt-in | info | medium | Local heuristic: flags `raise` in normal defs; whether it is an expected failure is a policy decision. |
+| CAT-045 | opt-in | info | medium | Local heuristic: flags generic raises and typed errors no rescue catches in the file or, with `--project`, in the index; expected-failure policy remains a judgement call. |
 | CAT-049 | opt-in | info | low | Runtime assumption: a thread is only wrong when a fiber really suffices. |
 | CAT-050 | default | info | medium | Runtime assumption: `Fiber.new { }.resume` and `spawn` execute at different scheduler points. |
 | CAT-051 | default | warning | medium | Local heuristic: semaphore capacity and send/receive pairing are inferred within one file. |
@@ -52,9 +52,13 @@ The `Confidence` column shows the confidence attached to the typical finding. A 
 | CAT-053 | default | warning | medium | Local heuristic: a loop with rescue + sleep is treated as a retry loop, and retrying method names are matched syntactically; `--project` extends the lookup across indexed files. |
 | CAT-054 | default | warning | medium | Local heuristic: exact `HTTP::Client.new` path inside a recognized loop; aliases and factories are unresolved. |
 | CAT-055 | opt-in | info | low | Runtime assumption: a fixed pause per iteration can be intentional throttling rather than accidental latency. |
+| CAT-056 | default | info | low | Local heuristic: process path or same-file helper inside a recognized `map`/`each` block; spawn nesting and helper shape are syntax-only. |
+| CAT-057 | opt-in | info | low | Runtime assumption: an untyped/`Exception` rescue body without a logging or raise call may be deliberately silent. |
+| CAT-058 | default | warning | medium | AST/local heuristic: receiver is `.message` or a local alias; matching method names are syntax-only. |
+| CAT-059 | opt-in | info | low | Runtime assumption: the syntax index misses reflection, macro-generated and external consumers; requires `--project`. |
 ## Notes
 
-- Opt-in rules are exactly the seven rows marked `opt-in`: CAT-014, CAT-015, CAT-017, CAT-038, CAT-045, CAT-049 and CAT-055.
+- Opt-in rules are exactly the nine rows marked `opt-in`: CAT-014, CAT-015, CAT-017, CAT-038, CAT-045, CAT-049, CAT-055, CAT-057 and CAT-059.
 - `CAT-006` reports high for a read-only block and low for a block that mutates the iterated hash; the latter has no auto-fix.
 - `CAT-014` reports medium inside a loop and low for a one-off read, because file size is not visible in the source.
 - The resource-leak family (CAT-013, CAT-025, CAT-026, CAT-027, CAT-028, CAT-029) uses the same local `close`/`ensure`/`at_exit` scan; CAT-025 is low because callers frequently close a `File` on another line.
